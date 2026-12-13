@@ -1,1 +1,6 @@
 .agents/
+.env
+backend/target/
+.DS_Store
+.idea/
+*.iml

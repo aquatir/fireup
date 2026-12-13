@@ -3,4 +3,5 @@
 backend/target/
 .DS_Store
 .idea/
+.vscode/
 *.iml

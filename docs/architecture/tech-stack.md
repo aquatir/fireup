@@ -28,7 +28,7 @@ It runs locally first. It may become a public website later, but not a mobile or
 | Wiring | Hand-written in `main()` (no DI container) |
 | Scheduling | `ScheduledExecutorService` |
 | Outbound HTTP | JDK `java.net.http.HttpClient` |
-| Backend tests | **JUnit 5** (unit) + **Testcontainers** Postgres (full-server HTTP integration) |
+| Backend tests | **JUnit 6** (unit) + **Testcontainers** Postgres (full-server HTTP integration) |
 | Frontend | **React + TypeScript + Vite** |
 | Frontend package manager | **pnpm** |
 | UI components | **Mantine** (no custom CSS files) |
@@ -136,8 +136,8 @@ Apache ECharts fits financial charts well (projection fan charts with percentile
 
 Backend and frontend are tested independently. No combined FE+BE end-to-end test suite is built initially.
 
-- **Backend — Unit tests (`JUnit 5`):** fast, pure tests covering `domain/` (document migrations, validation, fixed-deposit math, valuation, projections) with no Docker or HTTP server.
-- **Backend — Integration tests (`JUnit 5` + `Testcontainers` Postgres):** boot the real Javalin server against a Testcontainers Postgres instance (with Flyway migrations applied) and call the HTTP endpoints from test code using JDK `HttpClient`.
+- **Backend — Unit tests (`JUnit 6`):** fast, pure tests covering `domain/` (document migrations, validation, fixed-deposit math, valuation, projections) with no Docker or HTTP server. Unit tests live in `backend/src/test/kotlin/` and run with `mvn -f backend/pom.xml test`.
+- **Backend — Integration tests (`JUnit 6` + `Testcontainers` Postgres):** boot the real Javalin server against a Testcontainers Postgres instance (with Flyway migrations applied) and call the HTTP endpoints from test code using JDK `HttpClient`. Integration tests live in `backend/src/integrationTest/kotlin/`, are tagged `@Tag("integration")`, and run with `mvn -f backend/pom.xml verify`.
 - **Frontend — Unit & contract tests (`Vitest`):** runs store logic tests, Zod schema validation, and shared fixture contract tests via `pnpm test` (add React Testing Library when interactive component tests are needed).
 
 ## Repository layout & running locally

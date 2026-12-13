@@ -35,10 +35,10 @@ class App private constructor(
             val routes = ApiRoutes(userDocumentService, objectMapper)
 
             val javalin = Javalin.create { javalinConfig ->
-                javalinConfig.useVirtualThreads = true
+                javalinConfig.concurrency.useVirtualThreads = true
                 javalinConfig.jsonMapper(JavalinJackson(objectMapper))
+                routes.register(javalinConfig.routes)
             }
-            routes.register(javalin)
             javalin.start(config.port)
 
             return App(javalin, database)

@@ -3,7 +3,7 @@ package com.fireup.api
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fireup.application.UserDocumentService
-import io.javalin.Javalin
+import io.javalin.config.RoutesConfig
 import java.time.Instant
 import java.util.UUID
 
@@ -23,8 +23,8 @@ class ApiRoutes(
     private val userDocumentService: UserDocumentService,
     private val objectMapper: ObjectMapper,
 ) {
-    fun register(app: Javalin) {
-        app.get("/api/user-documents") { ctx ->
+    fun register(routes: RoutesConfig) {
+        routes.get("/api/user-documents") { ctx ->
             val items = userDocumentService.listDocuments().map { record ->
                 UserDocumentResponse(
                     userId = record.userId,

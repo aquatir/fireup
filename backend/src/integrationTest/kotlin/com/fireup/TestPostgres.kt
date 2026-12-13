@@ -1,10 +1,10 @@
 package com.fireup
 
 import com.fireup.config.AppConfig
-import org.testcontainers.containers.PostgreSQLContainer
+import org.testcontainers.postgresql.PostgreSQLContainer
 
 object TestPostgres {
-    val container: PostgreSQLContainer<*> = PostgreSQLContainer("postgres:17-alpine")
+    val container: PostgreSQLContainer = PostgreSQLContainer("postgres:17-alpine")
         .withDatabaseName("fireup_test")
         .withUsername("test")
         .withPassword("test")

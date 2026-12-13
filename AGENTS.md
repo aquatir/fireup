@@ -9,3 +9,9 @@
 
 - Plans may be implemented by a smaller, faster coding model.
 - Every plan must be self-contained and concrete: specify exact file paths, package/class/function signatures, key dependency coordinates and API/config gotchas, JSON/SQL contracts, and exact verification commands with expected outputs so the implementing model does not need to guess.
+- When executing a plan, first save the plan into the ignored folder `.agents/plan` with a name formatted as `yyyy-mm-dd-hh:mm-%short-description%.md`, for example `2026-12-13-14:30-initial-backend-setup.md`.
+
+## Backend
+
+- Code changes must be validated with unit tests (`mvn -f backend/pom.xml test`).
+- After the work is done, all integration tests must run as well (`mvn -f backend/pom.xml verify`).

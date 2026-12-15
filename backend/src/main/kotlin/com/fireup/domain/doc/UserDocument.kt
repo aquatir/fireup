@@ -1,0 +1,58 @@
+package com.fireup.domain.doc
+
+import com.fasterxml.jackson.annotation.JsonSubTypes
+import com.fasterxml.jackson.annotation.JsonTypeInfo
+import com.fireup.domain.Currency
+import java.math.BigDecimal
+import java.time.LocalDate
+
+data class Holding(
+    val ticker: String,
+    val shares: BigDecimal,
+)
+
+@JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "type")
+@JsonSubTypes(
+    JsonSubTypes.Type(value = Brokerage::class, name = "Brokerage"),
+    JsonSubTypes.Type(value = FixedDeposit::class, name = "FixedDeposit"),
+    JsonSubTypes.Type(value = Cash::class, name = "Cash"),
+)
+sealed interface Account {
+    val name: String
+}
+
+data class Brokerage(
+    override val name: String,
+    val balance: BigDecimal,
+    val holdings: List<Holding> = emptyList(),
+) : Account
+
+data class FixedDeposit(
+    override val name: String,
+    val principal: BigDecimal,
+    val annualRate: BigDecimal,
+    val maturityDate: LocalDate,
+) : Account
+
+data class Cash(
+    override val name: String,
+    val balance: BigDecimal,
+) : Account
+
+data class ReturnAssumptions(
+    val brokerageAnnualReturn: BigDecimal,
+    val fixedDepositAnnualReturn: BigDecimal,
+    val cashAnnualReturn: BigDecimal,
+)
+
+data class PortfolioSnapshot(
+    val date: LocalDate,
+    val accounts: List<Account>,
+)
+
+data class UserDocument(
+    val schemaVersion: Int,
+    val currency: Currency,
+    val assumptions: ReturnAssumptions,
+    val snapshots: List<PortfolioSnapshot>,
+)

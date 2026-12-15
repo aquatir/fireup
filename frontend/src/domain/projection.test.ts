@@ -1,0 +1,227 @@
+import { describe, expect, it } from 'vitest';
+import sampleDocumentJson from '../../../fixtures/sample-user-document.json';
+import { UserDocumentSchema } from '../api/userDocumentSchema';
+import {
+  DEFAULT_CONTRIBUTION_ALLOCATION,
+  DEFAULT_FI_TARGET,
+  DEFAULT_MONTHLY_CONTRIBUTION,
+  DEFAULT_PROJECTION_YEARS,
+  projectNetWorth,
+  summarizeFiTarget,
+} from './projection';
+
+const document = UserDocumentSchema.parse(sampleDocumentJson);
+
+describe('projectNetWorth', () => {
+  it('reproduces the user-entered snapshots as actual points', () => {
+    const projection = projectNetWorth(document, { monthlyContribution: 0 });
+
+    const actual = projection.points.filter((point) => !point.isProjected);
+    expect(actual).toHaveLength(3);
+
+    expect(actual[0]).toEqual({
+      date: '2024-06-01',
+      isProjected: false,
+      brokerage: 58000,
+      fixedDeposit: 20000,
+      cash: 8500,
+      totalNetWorth: 86500,
+    });
+    expect(actual[1]?.totalNetWorth).toBe(105500);
+    expect(actual[2]).toEqual({
+      date: '2026-12-15',
+      isProjected: false,
+      brokerage: 84500,
+      fixedDeposit: 30000,
+      cash: 10500,
+      totalNetWorth: 125000,
+    });
+    expect(projection.projectionStartDate).toBe('2026-12-15');
+  });
+
+  it('projects 30 annual points by default', () => {
+    const projection = projectNetWorth(document);
+
+    expect(projection.years).toBe(DEFAULT_PROJECTION_YEARS);
+    expect(projection.fiTarget).toBe(DEFAULT_FI_TARGET);
+    expect(projection.points).toHaveLength(33);
+
+    const projected = projection.points.filter((point) => point.isProjected);
+    expect(projected).toHaveLength(30);
+    expect(projected[0]?.date).toBe('2027-12-15');
+    expect(projected[29]?.date).toBe('2056-12-15');
+  });
+
+  it('equals exact annual compounding when the monthly contribution is zero', () => {
+    const projection = projectNetWorth(document, { monthlyContribution: 0 });
+
+    const firstProjected = projection.points[3];
+    expect(firstProjected).toMatchObject({
+      date: '2027-12-15',
+      isProjected: true,
+      brokerage: 90415,
+      fixedDeposit: 31425,
+      cash: 10605,
+      totalNetWorth: 132445,
+    });
+
+    const lastProjected = projection.points[32];
+    expect(lastProjected).toMatchObject({
+      date: '2056-12-15',
+      brokerage: 643235.55,
+      fixedDeposit: 120709.71,
+      cash: 14152.41,
+      totalNetWorth: 778097.67,
+    });
+  });
+
+  it('splits the monthly contribution across all three buckets using the default 70/20/10 split', () => {
+    const projection = projectNetWorth(document, {
+      monthlyContribution: DEFAULT_MONTHLY_CONTRIBUTION,
+    });
+
+    expect(projection.contributionAllocation).toEqual(DEFAULT_CONTRIBUTION_ALLOCATION);
+
+    // $2,500/month => $1,750 brokerage, $500 fixed deposit, $250 cash.
+    expect(projection.points[3]).toMatchObject({
+      date: '2027-12-15',
+      brokerage: 112080.52,
+      fixedDeposit: 37554.53,
+      cash: 13618.73,
+      totalNetWorth: 163253.78,
+    });
+
+    const last = projection.points[projection.points.length - 1];
+    expect(last).toMatchObject({
+      date: '2056-12-15',
+      brokerage: 2689777.61,
+      fixedDeposit: 510890.72,
+      cash: 118984.52,
+      totalNetWorth: 3319652.85,
+    });
+
+    const without = projectNetWorth(document, { monthlyContribution: 0 });
+    const lastWithout = without.points[without.points.length - 1];
+    expect(last?.totalNetWorth ?? 0).toBeGreaterThan(lastWithout?.totalNetWorth ?? 0);
+  });
+
+  it('accepts a custom contribution allocation', () => {
+    const projection = projectNetWorth(document, {
+      monthlyContribution: DEFAULT_MONTHLY_CONTRIBUTION,
+      contributionAllocation: { brokerage: 0, fixedDeposit: 0, cash: 1 },
+    });
+
+    expect(projection.contributionAllocation).toEqual({
+      brokerage: 0,
+      fixedDeposit: 0,
+      cash: 1,
+    });
+
+    // Everything goes to cash: the other buckets only grow at their assumed rates.
+    expect(projection.points[3]).toMatchObject({
+      brokerage: 90415,
+      fixedDeposit: 31425,
+      cash: 40742.25,
+    });
+  });
+
+  it('rejects an invalid contribution allocation', () => {
+    expect(() =>
+      projectNetWorth(document, {
+        contributionAllocation: { brokerage: 0.5, fixedDeposit: 0.4, cash: 0.2 },
+      }),
+    ).toThrow(RangeError);
+
+    expect(() =>
+      projectNetWorth(document, {
+        contributionAllocation: { brokerage: -0.1, fixedDeposit: 0.6, cash: 0.5 },
+      }),
+    ).toThrow(RangeError);
+  });
+
+  it('keeps totalNetWorth equal to the sum of the rounded buckets on every point', () => {
+    const projection = projectNetWorth(document, { monthlyContribution: 2500, years: 10 });
+
+    for (const point of projection.points) {
+      expect(point.totalNetWorth).toBeCloseTo(
+        Math.round((point.brokerage + point.fixedDeposit + point.cash) * 100) / 100,
+        10,
+      );
+    }
+  });
+
+  it('reports the FI target hit date, including when the current portfolio already exceeds it', () => {
+    const hitSoon = projectNetWorth(document, {
+      monthlyContribution: 0,
+      fiTarget: 130000,
+    });
+    expect(hitSoon.fiTargetHitDate).toBe('2027-12-15');
+
+    const alreadyHit = projectNetWorth(document, {
+      monthlyContribution: 0,
+      fiTarget: 100000,
+    });
+    expect(alreadyHit.fiTargetHitDate).toBe('2025-06-01');
+
+    const neverHit = projectNetWorth(document, {
+      monthlyContribution: 0,
+      fiTarget: 1_000_000_000,
+    });
+    expect(neverHit.fiTargetHitDate).toBeNull();
+  });
+
+  it('rejects an invalid horizon and a negative contribution', () => {
+    expect(() => projectNetWorth(document, { years: 0 })).toThrow(RangeError);
+    expect(() => projectNetWorth(document, { years: 101 })).toThrow(RangeError);
+    expect(() => projectNetWorth(document, { monthlyContribution: -1 })).toThrow(RangeError);
+  });
+});
+
+describe('summarizeFiTarget', () => {
+  it('reports the hit year, years from now, and bucket values at that point', () => {
+    const projection = projectNetWorth(document, { monthlyContribution: 0, fiTarget: 130000 });
+
+    const summary = summarizeFiTarget(projection, '2026-12-15');
+
+    expect(summary).toEqual({
+      fiTarget: 130000,
+      reached: true,
+      hitDate: '2027-12-15',
+      hitYear: 2027,
+      yearsFromNow: 1,
+      balances: {
+        brokerage: 90415,
+        fixedDeposit: 31425,
+        cash: 10605,
+        totalNetWorth: 132445,
+      },
+    });
+  });
+
+  it('reports a target that is already met as reached today', () => {
+    const projection = projectNetWorth(document, { monthlyContribution: 0, fiTarget: 100000 });
+
+    const summary = summarizeFiTarget(projection, '2026-12-15');
+
+    expect(summary.reached).toBe(true);
+    expect(summary.hitDate).toBe('2025-06-01');
+    expect(summary.hitYear).toBe(2025);
+    expect(summary.yearsFromNow).toBe(0);
+    expect(summary.balances?.totalNetWorth).toBe(105500);
+  });
+
+  it('reports an unreachable target with no balances', () => {
+    const projection = projectNetWorth(document, {
+      monthlyContribution: 0,
+      fiTarget: 1_000_000_000,
+    });
+
+    const summary = summarizeFiTarget(projection, '2026-12-15');
+
+    expect(summary.reached).toBe(false);
+    expect(summary.hitDate).toBeNull();
+    expect(summary.hitYear).toBeNull();
+    expect(summary.yearsFromNow).toBeNull();
+    expect(summary.balances).toBeNull();
+  });
+});

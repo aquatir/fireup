@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   AppShell,
@@ -15,7 +15,28 @@ import {
   Text,
   Title,
 } from '@mantine/core';
+import sampleDocumentJson from '../../../fixtures/sample-user-document.json';
+import {
+  UserDocumentSchema,
+  type Account,
+  type PortfolioSnapshot,
+  type UserDocument,
+} from '../api/userDocumentSchema';
+import { NetWorthProjectionChart } from '../components/NetWorthProjectionChart';
+import { formatRatePercent, formatUsd } from '../components/netWorthChartOption';
+import {
+  DEFAULT_CONTRIBUTION_ALLOCATION,
+  DEFAULT_FI_TARGET,
+  DEFAULT_MONTHLY_CONTRIBUTION,
+  projectNetWorth,
+  type ContributionAllocation,
+  type ContributionAllocationPercents,
+} from '../domain/projection';
 import { useUserDocumentsStore } from '../store/useUserDocumentsStore';
+
+// Shared contract fixture: also deserialized by backend JUnit tests.
+const sampleDocument: UserDocument = UserDocumentSchema.parse(sampleDocumentJson);
+const latestSnapshot: PortfolioSnapshot = sampleDocument.snapshots[sampleDocument.snapshots.length - 1];
 
 interface StubMetric {
   label: string;
@@ -23,50 +44,42 @@ interface StubMetric {
   subtitle?: string;
 }
 
-interface StubAccount {
+interface AccountRow {
   name: string;
   type: string;
   details: string;
   value: string;
 }
 
-const STUB_METRICS: StubMetric[] = [
-  {
-    label: 'Estimated Net Worth (Stub)',
-    value: '$125,000.00',
-    subtitle: 'Across 3 local stub accounts',
-  },
-  {
-    label: 'Monthly Contribution (Stub)',
-    value: '$2,500.00',
-  },
-  {
-    label: 'FI Target (Stub)',
-    value: '$1,500,000.00',
-    subtitle: '4.0% withdrawal rate ($60,000/yr)',
-  },
-];
+function accountRows(snapshot: PortfolioSnapshot): AccountRow[] {
+  return snapshot.accounts.map((account: Account): AccountRow => {
+    switch (account.type) {
+      case 'Brokerage':
+        return {
+          name: account.name,
+          type: account.type,
+          details: account.holdings.map((h) => `${h.ticker} ${Number(h.shares)}`).join(', '),
+          value: formatUsd(account.balance),
+        };
+      case 'FixedDeposit':
+        return {
+          name: account.name,
+          type: account.type,
+          details: `${formatRatePercent(account.annualRate)} APY \u2022 Matures ${account.maturityDate}`,
+          value: formatUsd(account.principal),
+        };
+      case 'Cash':
+        return {
+          name: account.name,
+          type: account.type,
+          details: `${sampleDocument.currency} cash`,
+          value: formatUsd(account.balance),
+        };
+    }
+  });
+}
 
-const STUB_ACCOUNTS: StubAccount[] = [
-  {
-    name: 'Vanguard Brokerage',
-    type: 'Brokerage',
-    details: 'VOO 120, VXUS 200',
-    value: '$84,500.00',
-  },
-  {
-    name: '12-Month Treasury CD',
-    type: 'FixedDeposit',
-    details: '4.75% APY • Matures 2027-06-15',
-    value: '$30,000.00',
-  },
-  {
-    name: 'Emergency Reserve',
-    type: 'Cash',
-    details: 'USD checking & savings',
-    value: '$10,500.00',
-  },
-];
+const latestAccountRows = accountRows(latestSnapshot);
 
 export function HomePage() {
   const documents = useUserDocumentsStore((s) => s.documents);
@@ -74,11 +87,53 @@ export function HomePage() {
   const error = useUserDocumentsStore((s) => s.error);
   const loadDocuments = useUserDocumentsStore((s) => s.loadDocuments);
 
+  const [monthlyContribution, setMonthlyContribution] = useState(DEFAULT_MONTHLY_CONTRIBUTION);
+  const [fiTarget, setFiTarget] = useState(DEFAULT_FI_TARGET);
+  const [allocationPercents, setAllocationPercents] = useState<ContributionAllocationPercents>({
+    brokerage: 70,
+    fixedDeposit: 20,
+    cash: 10,
+  });
+  const [validAllocation, setValidAllocation] = useState<ContributionAllocation>(
+    DEFAULT_CONTRIBUTION_ALLOCATION,
+  );
+
+  const allocationTotal =
+    allocationPercents.brokerage + allocationPercents.fixedDeposit + allocationPercents.cash;
+
+  useEffect(() => {
+    // Only recompute when the three percentages add up; mid-edit totals keep the last valid chart.
+    if (allocationTotal === 100) {
+      setValidAllocation({
+        brokerage: allocationPercents.brokerage / 100,
+        fixedDeposit: allocationPercents.fixedDeposit / 100,
+        cash: allocationPercents.cash / 100,
+      });
+    }
+  }, [allocationTotal, allocationPercents]);
+
+  // Projections are computed locally in the browser; no financial data is sent to the backend.
+  const projection = useMemo(
+    () =>
+      projectNetWorth(sampleDocument, {
+        years: 30,
+        monthlyContribution,
+        fiTarget,
+        contributionAllocation: validAllocation,
+      }),
+    [monthlyContribution, fiTarget, validAllocation],
+  );
+
   useEffect(() => {
     const controller = new AbortController();
     void loadDocuments(controller.signal);
     return () => controller.abort();
   }, [loadDocuments]);
+
+  const latestActualPoint = useMemo(
+    () => [...projection.points].reverse().find((point) => !point.isProjected) ?? null,
+    [projection],
+  );
 
   const statusBadgeColor =
     status === 'success'
@@ -88,6 +143,26 @@ export function HomePage() {
         : status === 'loading'
           ? 'blue'
           : 'gray';
+
+  const metrics: StubMetric[] = [
+    {
+      label: 'Estimated Net Worth',
+      value: latestActualPoint ? formatUsd(latestActualPoint.totalNetWorth) : '…',
+      subtitle: `Latest user-entered snapshot (${latestSnapshot.date}, test data)`,
+    },
+    {
+      label: 'Monthly Contribution',
+      value: formatUsd(monthlyContribution),
+      subtitle: 'Editable in the projection chart',
+    },
+    {
+      label: 'FI Target',
+      value: formatUsd(fiTarget),
+      subtitle: projection.fiTargetHitDate
+        ? `Reached ${projection.fiTargetHitDate}`
+        : 'Not reached within the projection horizon',
+    },
+  ];
 
   return (
     <AppShell header={{ height: 60 }} padding="md">
@@ -111,14 +186,15 @@ export function HomePage() {
         <Container size="lg">
           <Stack gap="lg">
             <div>
-              <Title order={2}>Portfolio Overview (Stub Data)</Title>
+              <Title order={2}>Portfolio Overview (Test Data)</Title>
               <Text c="dimmed" size="sm">
-                Initial screen with sample portfolio figures and a live request to the Kotlin/Javalin backend.
+                A sample user document with historical snapshots, plus a net worth projection
+                computed locally in your browser over 30 years.
               </Text>
             </div>
 
             <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md">
-              {STUB_METRICS.map((metric) => (
+              {metrics.map((metric) => (
                 <Card key={metric.label} withBorder padding="lg">
                   <Text size="xs" c="dimmed" tt="uppercase" fw={700}>
                     {metric.label}
@@ -135,16 +211,28 @@ export function HomePage() {
               ))}
             </SimpleGrid>
 
+            <NetWorthProjectionChart
+              projection={projection}
+              assumptions={sampleDocument.assumptions}
+              monthlyContribution={monthlyContribution}
+              onMonthlyContributionChange={setMonthlyContribution}
+              fiTarget={fiTarget}
+              onFiTargetChange={setFiTarget}
+              allocationPercents={allocationPercents}
+              onAllocationPercentsChange={setAllocationPercents}
+              allocationTotal={allocationTotal}
+            />
+
             <Card withBorder padding="lg">
               <Group justify="space-between" mb="md">
                 <div>
-                  <Title order={4}>Stub Accounts</Title>
+                  <Title order={4}>Accounts &mdash; Latest Snapshot</Title>
                   <Text size="sm" c="dimmed">
-                    Preview of polymorphic accounts (Brokerage, FixedDeposit, Cash)
+                    User-entered data from {latestSnapshot.date}, displayed as-is
                   </Text>
                 </div>
                 <Badge color="gray" variant="light">
-                  Stub Preview
+                  Test Data
                 </Badge>
               </Group>
 
@@ -158,8 +246,8 @@ export function HomePage() {
                   </Table.Tr>
                 </Table.Thead>
                 <Table.Tbody>
-                  {STUB_ACCOUNTS.map((account) => (
-                    <Table.Tr key={account.name}>
+                  {latestAccountRows.map((account) => (
+                    <Table.Tr key={`${account.type}-${account.name}`}>
                       <Table.Td fw={500}>{account.name}</Table.Td>
                       <Table.Td>
                         <Badge variant="light">{account.type}</Badge>
@@ -179,7 +267,8 @@ export function HomePage() {
                 <div>
                   <Title order={4}>Cloud User Documents (Live Backend API)</Title>
                   <Text size="sm" c="dimmed">
-                    Fetched from <Code>GET /api/user-documents</Code> via Vite proxy to Javalin &amp; PostgreSQL
+                    Fetched from <Code>GET /api/user-documents</Code> via Vite proxy to Javalin
+                    &amp; PostgreSQL
                   </Text>
                 </div>
                 <Button
@@ -207,7 +296,8 @@ export function HomePage() {
 
               {status === 'success' && documents.length === 0 && (
                 <Alert color="teal" title="Connected to Backend">
-                  Backend responded with 0 stored user documents in PostgreSQL (<Code>user_documents</Code> table is currently empty).
+                  Backend responded with 0 stored user documents in PostgreSQL (
+                  <Code>user_documents</Code> table is currently empty).
                 </Alert>
               )}
 

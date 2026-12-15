@@ -20,7 +20,7 @@ import { useUserDocumentsStore } from '../store/useUserDocumentsStore';
 interface StubMetric {
   label: string;
   value: string;
-  subtitle: string;
+  subtitle?: string;
 }
 
 interface StubAccount {
@@ -39,7 +39,6 @@ const STUB_METRICS: StubMetric[] = [
   {
     label: 'Monthly Contribution (Stub)',
     value: '$2,500.00',
-    subtitle: 'Assumed 7.0% real annual return',
   },
   {
     label: 'FI Target (Stub)',
@@ -52,7 +51,7 @@ const STUB_ACCOUNTS: StubAccount[] = [
   {
     name: 'Vanguard Brokerage',
     type: 'Brokerage',
-    details: 'VOO (120 sh), VXUS (200 sh)',
+    details: 'VOO 120, VXUS 200',
     value: '$84,500.00',
   },
   {
@@ -127,9 +126,11 @@ export function HomePage() {
                   <Title order={3} mt="xs">
                     {metric.value}
                   </Title>
-                  <Text size="xs" c="dimmed" mt="xs">
-                    {metric.subtitle}
-                  </Text>
+                  {metric.subtitle && (
+                    <Text size="xs" c="dimmed" mt="xs">
+                      {metric.subtitle}
+                    </Text>
+                  )}
                 </Card>
               ))}
             </SimpleGrid>

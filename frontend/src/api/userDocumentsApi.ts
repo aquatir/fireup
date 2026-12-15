@@ -1,7 +1,10 @@
 import { z } from 'zod';
 
+// Accept any hex UUID layout: backend fixtures use non-RFC version/variant nibbles.
+const UUID_PATTERN = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+
 export const UserDocumentResponseSchema = z.object({
-  userId: z.string().uuid(),
+  userId: z.string().regex(UUID_PATTERN, 'Invalid UUID'),
   schemaVersion: z.number().int(),
   revision: z.number().int(),
   doc: z.unknown(),

@@ -8,4 +8,7 @@ if [ -f .env ]; then
   set +a
 fi
 
+BACKEND_URL="http://localhost:${PORT:-8080}"
+printf 'Starting backend...\n  Backend URL:  %s\n  Health check: curl -s %s/api/user-documents\n\n' "${BACKEND_URL}" "${BACKEND_URL}"
+
 exec mvn -f backend/pom.xml compile exec:java

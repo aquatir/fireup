@@ -10,6 +10,8 @@ fi
 
 echo "Starting PostgreSQL (docker compose)..."
 docker compose up -d
+echo "  Postgres:     localhost:${POSTGRES_PORT:-5432} (db: ${POSTGRES_DB:-fireup})"
+echo
 
 echo "Waiting for PostgreSQL to accept connections..."
 for _ in {1..30}; do
@@ -35,11 +37,18 @@ cleanup() {
 
 trap cleanup INT TERM EXIT
 
-echo "Starting backend (./be-start.sh)..."
+BACKEND_URL="http://localhost:${PORT:-8080}"
+echo
+echo "Starting backend and frontend:"
+echo "  Frontend:  http://localhost:5173  <-- open this in your browser"
+echo "  Backend:   ${BACKEND_URL}  (API: ${BACKEND_URL}/api/user-documents)"
+echo "  Postgres:  localhost:${POSTGRES_PORT:-5432} (db: ${POSTGRES_DB:-fireup})"
+echo "Press Ctrl+C to stop backend and frontend (Postgres keeps running)."
+echo
+
 ./be-start.sh &
 BE_PID=$!
 
-echo "Starting frontend (./fe-start.sh)..."
 ./fe-start.sh &
 FE_PID=$!
 

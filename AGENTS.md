@@ -15,3 +15,8 @@
 
 - Code changes must be validated with unit tests (`mvn -f backend/pom.xml test`).
 - After the work is done, all integration tests must run as well (`mvn -f backend/pom.xml verify`).
+
+## Frontend
+
+- Validate code changes after every edit with type-checking and unit tests (`pnpm --dir frontend typecheck` and `pnpm --dir frontend test`).
+- Before finishing, verify the production build succeeds (`pnpm --dir frontend build`).

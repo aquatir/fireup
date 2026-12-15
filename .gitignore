@@ -1,6 +1,8 @@
 .agents/
 .env
 backend/target/
+frontend/node_modules/
+frontend/dist/
 .DS_Store
 .idea/
 .vscode/

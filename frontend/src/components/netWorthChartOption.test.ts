@@ -5,9 +5,6 @@ import { DEFAULT_CONTRIBUTION_ALLOCATION } from '../domain/projection';
 import {
   NET_WORTH_SERIES_NAMES,
   buildNetWorthChartOption,
-  formatCompactUsd,
-  formatRatePercent,
-  formatUsd,
   type NetWorthChartOption,
 } from './netWorthChartOption';
 
@@ -135,22 +132,5 @@ describe('net worth tooltip formatter', () => {
     expect(html).toContain('2027-12-15');
     expect(html).toContain('Projected');
     expect(html).toContain('$132,445.00');
-  });
-});
-
-describe('formatting helpers', () => {
-  it('formats USD amounts with two decimals', () => {
-    expect(formatUsd('125000.00')).toBe('$125,000.00');
-    expect(formatUsd(86500)).toBe('$86,500.00');
-  });
-
-  it('formats compact USD amounts for the y-axis', () => {
-    expect(formatCompactUsd(778097.67)).toBe('$778.1K');
-  });
-
-  it('formats assumed rates as percentages', () => {
-    expect(formatRatePercent('0.07')).toBe('7%');
-    expect(formatRatePercent('0.0475')).toBe('4.75%');
-    expect(formatRatePercent('0.01')).toBe('1%');
   });
 });

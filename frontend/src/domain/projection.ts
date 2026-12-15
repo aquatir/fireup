@@ -1,4 +1,4 @@
-import type { ReturnAssumptions, UserDocument } from '../api/userDocumentSchema';
+import type { PortfolioSnapshot, ReturnAssumptions, UserDocument } from '../api/userDocumentSchema';
 
 export interface ProjectionPoint {
   date: string;
@@ -65,6 +65,31 @@ export const DEFAULT_CONTRIBUTION_ALLOCATION: ContributionAllocation = {
   cash: 0.1,
 };
 
+/** The default split expressed in whole percents, for the UI controls. */
+export const DEFAULT_CONTRIBUTION_ALLOCATION_PERCENTS: ContributionAllocationPercents = {
+  brokerage: Math.round(DEFAULT_CONTRIBUTION_ALLOCATION.brokerage * 100),
+  fixedDeposit: Math.round(DEFAULT_CONTRIBUTION_ALLOCATION.fixedDeposit * 100),
+  cash: Math.round(DEFAULT_CONTRIBUTION_ALLOCATION.cash * 100),
+};
+
+export function allocationTotalPercent(percents: ContributionAllocationPercents): number {
+  return percents.brokerage + percents.fixedDeposit + percents.cash;
+}
+
+/** Converts a percent split to fractions, or `null` when the split does not total 100%. */
+export function toContributionAllocation(
+  percents: ContributionAllocationPercents,
+): ContributionAllocation | null {
+  if (allocationTotalPercent(percents) !== 100) {
+    return null;
+  }
+  return {
+    brokerage: percents.brokerage / 100,
+    fixedDeposit: percents.fixedDeposit / 100,
+    cash: percents.cash / 100,
+  };
+}
+
 const MAX_YEARS = 100;
 const ALLOCATION_TOLERANCE = 1e-9;
 
@@ -85,6 +110,21 @@ function yearsBetween(fromIso: string, toIso: string): number {
     years -= 1;
   }
   return Math.max(0, years);
+}
+
+/** Snapshots sorted oldest-to-newest, so ordering never depends on document storage order. */
+function sortedSnapshotsOf(document: UserDocument): UserDocument['snapshots'] {
+  return [...document.snapshots].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** The most recent user-entered snapshot, regardless of the order it is stored in. */
+export function getLatestSnapshot(document: UserDocument): PortfolioSnapshot {
+  const sortedSnapshots = sortedSnapshotsOf(document);
+  const latest = sortedSnapshots[sortedSnapshots.length - 1];
+  if (!latest) {
+    throw new RangeError('document must contain at least one snapshot');
+  }
+  return latest;
 }
 
 interface BucketBalances {
@@ -183,7 +223,7 @@ export function projectNetWorth(
   }
   validateAllocation(contributionAllocation);
 
-  const sortedSnapshots = [...document.snapshots].sort((a, b) => a.date.localeCompare(b.date));
+  const sortedSnapshots = sortedSnapshotsOf(document);
   if (sortedSnapshots.length === 0) {
     throw new RangeError('document must contain at least one snapshot');
   }
@@ -192,9 +232,10 @@ export function projectNetWorth(
     toPoint(aggregateSnapshot(snapshot), snapshot.date, false),
   );
 
-  const projectionStartDate = sortedSnapshots[sortedSnapshots.length - 1]!.date;
+  const latestSnapshot = sortedSnapshots[sortedSnapshots.length - 1]!;
+  const projectionStartDate = latestSnapshot.date;
   const assumptions: ReturnAssumptions = document.assumptions;
-  let balances = aggregateSnapshot(sortedSnapshots[sortedSnapshots.length - 1]!);
+  let balances = aggregateSnapshot(latestSnapshot);
 
   for (let year = 1; year <= years; year += 1) {
     balances = {

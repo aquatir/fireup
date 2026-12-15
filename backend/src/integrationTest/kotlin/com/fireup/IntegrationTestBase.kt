@@ -43,22 +43,6 @@ abstract class IntegrationTestBase {
     protected fun get(path: String): HttpResponse<String> =
         send(HttpRequest.newBuilder(uri(path)).GET().build())
 
-    protected fun post(path: String, jsonBody: String): HttpResponse<String> =
-        send(
-            HttpRequest.newBuilder(uri(path))
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
-                .build(),
-        )
-
-    protected fun put(path: String, jsonBody: String): HttpResponse<String> =
-        send(
-            HttpRequest.newBuilder(uri(path))
-                .header("Content-Type", "application/json")
-                .PUT(HttpRequest.BodyPublishers.ofString(jsonBody))
-                .build(),
-        )
-
     private fun uri(path: String): URI = URI.create("http://localhost:${app.port()}$path")
 
     private fun send(request: HttpRequest): HttpResponse<String> =

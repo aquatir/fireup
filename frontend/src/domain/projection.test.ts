@@ -3,11 +3,15 @@ import sampleDocumentJson from '../../../fixtures/sample-user-document.json';
 import { UserDocumentSchema } from '../api/userDocumentSchema';
 import {
   DEFAULT_CONTRIBUTION_ALLOCATION,
+  DEFAULT_CONTRIBUTION_ALLOCATION_PERCENTS,
   DEFAULT_FI_TARGET,
   DEFAULT_MONTHLY_CONTRIBUTION,
   DEFAULT_PROJECTION_YEARS,
+  allocationTotalPercent,
+  getLatestSnapshot,
   projectNetWorth,
   summarizeFiTarget,
+  toContributionAllocation,
 } from './projection';
 
 const document = UserDocumentSchema.parse(sampleDocumentJson);
@@ -174,6 +178,42 @@ describe('projectNetWorth', () => {
     expect(() => projectNetWorth(document, { years: 0 })).toThrow(RangeError);
     expect(() => projectNetWorth(document, { years: 101 })).toThrow(RangeError);
     expect(() => projectNetWorth(document, { monthlyContribution: -1 })).toThrow(RangeError);
+  });
+});
+
+describe('getLatestSnapshot', () => {
+  it('returns the most recent snapshot regardless of storage order', () => {
+    const unsorted = {
+      ...document,
+      snapshots: [document.snapshots[2]!, document.snapshots[0]!, document.snapshots[1]!],
+    };
+
+    expect(getLatestSnapshot(unsorted).date).toBe('2026-12-15');
+  });
+
+  it('throws when the document has no snapshots', () => {
+    expect(() => getLatestSnapshot({ ...document, snapshots: [] })).toThrow(RangeError);
+  });
+});
+
+describe('allocation helpers', () => {
+  it('derives whole percents from the default fractional split', () => {
+    expect(DEFAULT_CONTRIBUTION_ALLOCATION_PERCENTS).toEqual({
+      brokerage: 70,
+      fixedDeposit: 20,
+      cash: 10,
+    });
+    expect(allocationTotalPercent(DEFAULT_CONTRIBUTION_ALLOCATION_PERCENTS)).toBe(100);
+  });
+
+  it('converts a 100% split to fractions', () => {
+    expect(toContributionAllocation({ brokerage: 70, fixedDeposit: 20, cash: 10 })).toEqual(
+      DEFAULT_CONTRIBUTION_ALLOCATION,
+    );
+  });
+
+  it('returns null when the split does not total 100%', () => {
+    expect(toContributionAllocation({ brokerage: 70, fixedDeposit: 20, cash: 5 })).toBeNull();
   });
 });
 

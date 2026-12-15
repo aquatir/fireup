@@ -31,8 +31,8 @@ class App private constructor(
                 .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
 
             val repository = UserDocumentRepository(database.jdbi)
-            val userDocumentService = UserDocumentService(repository)
-            val routes = ApiRoutes(userDocumentService, objectMapper)
+            val userDocumentService = UserDocumentService(repository, objectMapper)
+            val routes = ApiRoutes(userDocumentService)
 
             val javalin = Javalin.create { javalinConfig ->
                 javalinConfig.concurrency.useVirtualThreads = true

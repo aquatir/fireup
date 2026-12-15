@@ -78,7 +78,7 @@ Because user data lives in a single `JSONB` column, the relational schema is tin
 
 ### Why not Kotlin Multiplatform (for now)
 
-Multiplatform would let calculation code run in the browser, but adds ongoing cost: multi-target builds, no `java.*` APIs in shared code, `@JsExport` friction, and extra build complexity. We don't need it because **all calculations run on the backend** via stateless endpoints. Reconsider only if offline calculation or never sending data to the server becomes a requirement.
+Multiplatform would let calculation code run in the browser, but adds ongoing cost: multi-target builds, no `java.*` APIs in shared code, `@JsExport` friction, and extra build complexity. We don't need it because **projections are computed locally in the browser** as plain TypeScript (financial data never leaves the user's device for forecasting) and there is no calculation engine to share. The backend keeps only the user document model for parsing and future cloud save.
 
 ### Separation of concerns (backend)
 
@@ -88,7 +88,6 @@ Business logic, HTTP wiring, database access, and external provider I/O stay str
 domain/
   doc/          document model, validation, schema migrations
   portfolio/    valuation of holdings (fixed-deposit math, net worth)
-  projection/   deterministic projections, Monte Carlo, FI targets
 application/    use-case orchestration (connects domain, persistence, and market data)
 api/            Javalin routes, request/response wiring, HTTP status mapping
 persistence/    Jdbi3 repositories, Flyway startup wiring, Postgres access
@@ -97,7 +96,7 @@ providers/      PriceProvider adapters (Yahoo, Tiingo, CoinGecko, FRED) and dail
 
 Rules:
 - **`domain/` is completely pure:** no Javalin, no Jdbi3, no HTTP clients, no filesystem or clock I/O. Every rule and calculation is fast to unit-test in isolation.
-- **`application/` owns orchestration:** use cases (e.g. valuing a portfolio or running a projection with cached prices) live here so business flow never leaks into `api/` route handlers.
+- **`application/` owns orchestration:** use cases (e.g. valuing a portfolio with cached prices) live here so business flow never leaks into `api/` route handlers.
 - **`api/`, `persistence/`, and `providers/` are thin adapters** wired together in `main()`.
 
 ## Frontend
@@ -120,7 +119,7 @@ Rules:
 
 ### Why Zustand only + native `fetch`
 
-In anonymous mode, the user's financial document lives in `localStorage` rather than on a server. Using **Zustand** as the single frontend state manager avoids splitting ownership between a client store and a server-cache library (like TanStack Query). A small native `fetch` client (using `AbortController` to cancel stale projection requests) is plenty for the handful of backend endpoints.
+In anonymous mode, the user's financial document lives in `localStorage` rather than on a server. Using **Zustand** as the single frontend state manager avoids splitting ownership between a client store and a server-cache library (like TanStack Query). A small native `fetch` client (using `AbortController` to cancel stale requests) is plenty for the handful of backend endpoints.
 
 ### Why direct Apache ECharts
 
@@ -128,17 +127,18 @@ Apache ECharts fits financial charts well (projection fan charts with percentile
 
 ### Separation of concerns (frontend)
 
-- **Display-only UI components:** components render state and emit user actions. No financial valuation or projection math lives in the frontend.
-- **Zustand store:** holds the active document, current market prices, and server-computed valuation/projection results.
+- **Pure calculation module (`src/domain/projection.ts`):** deterministic projections, monthly-contribution compounding, and FI target detection are pure TypeScript functions with no React or network dependencies. Financial data stays in the browser, so nothing is posted to the backend for forecasting.
+- **Display-only UI components:** components render state and emit user actions. No financial math lives inside React components; they call the pure calculation module.
+- **Zustand store:** holds the active document, current market prices, and locally computed projection results.
 - **Adapters (`storage/`, `api/`):** isolate `localStorage` / file export-import and `fetch` HTTP calls from React components.
 
 ## Testing
 
 Backend and frontend are tested independently. No combined FE+BE end-to-end test suite is built initially.
 
-- **Backend — Unit tests (`JUnit 6`):** fast, pure tests covering `domain/` (document migrations, validation, fixed-deposit math, valuation, projections) with no Docker or HTTP server. Unit tests live in `backend/src/test/kotlin/` and run with `mvn -f backend/pom.xml test`.
+- **Backend — Unit tests (`JUnit 6`):** fast, pure tests covering `domain/` (document model and validation) with no Docker or HTTP server. Unit tests live in `backend/src/test/kotlin/` and run with `mvn -f backend/pom.xml test`.
 - **Backend — Integration tests (`JUnit 6` + `Testcontainers` Postgres):** boot the real Javalin server against a Testcontainers Postgres instance (with Flyway migrations applied) and call the HTTP endpoints from test code using JDK `HttpClient`. Integration tests live in `backend/src/integrationTest/kotlin/`, are tagged `@Tag("integration")`, and run with `mvn -f backend/pom.xml verify`.
-- **Frontend — Unit & contract tests (`Vitest`):** runs store logic tests, Zod schema validation, and shared fixture contract tests via `pnpm test` (add React Testing Library when interactive component tests are needed).
+- **Frontend — Unit & contract tests (`Vitest`):** runs store logic tests, pure projection math tests, Zod schema validation, and shared fixture contract tests via `pnpm test` (add React Testing Library when interactive component tests are needed).
 
 ## Repository layout & running locally
 

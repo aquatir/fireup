@@ -45,7 +45,7 @@ user_documents (
   - Cloud saves send `If-Match: <revision>`; the server rejects stale saves with `409 Conflict`, and the user chooses which version to keep.
   - Zustand autosave is **debounced and serialized** (at most one `PUT /api/doc` in flight at a time, waiting for the updated `revision` before sending the next change) so rapid edits never cause self-inflicted `409` conflicts.
 - **Moving from local to cloud:** On first sign-in, upload the local document. If a cloud document already exists, ask which one to keep.
-- **Snapshots in anonymous mode:** The server does not store anonymous users' net worth. When the app opens and the last recorded snapshot is more than ~1 month old, the frontend requests a fresh valuation from the backend and appends the snapshot to the local document.
+- **Snapshots in anonymous mode:** The server does not store anonymous users' net worth. When the app opens and the last recorded snapshot is more than ~1 month old, the frontend appends a fresh snapshot to the local document (from locally entered balances, or a backend valuation against cached prices once market data exists).
 
 ## Keeping Kotlin and TypeScript in sync
 
@@ -59,11 +59,12 @@ If the schema grows large enough that hand-syncing becomes tedious, switch to ge
 
 ## Calculation ownership
 
-**All financial calculations live on the backend** (`domain/portfolio/` and `domain/projection/`). The frontend is **display-only** and does not implement valuation, compounding, or projection math.
+**Financial data never leaves the browser for forecasting.** Users are wary of sending financial facts to a server, so projections are computed locally on the frontend.
 
-- The frontend posts the current document to stateless backend endpoints (e.g. `POST /api/valuation`, `POST /api/projection`) and renders the returned numbers and chart series.
-- This works identically for anonymous users: their document passes through the backend for calculation and is never persisted.
-- Keeping math exclusively in Kotlin ensures one source of truth and consistent `BigDecimal` precision.
+- `frontend/src/domain/projection.ts` implements deterministic projections as pure TypeScript functions: snapshot aggregation, monthly-contribution compounding of the brokerage bucket, annual compounding of fixed deposits and cash, and FI target detection.
+- The backend keeps the `UserDocument` model (Kotlin data classes + Jackson) because it will own cloud save later; it currently serves no projection or valuation data.
+- Charts are display-only: React components render the pure module's results and never implement the math themselves.
+- When server-side valuation from cached market prices is added later, keep prices (shared market data) clearly separate from the user's financial facts.
 
 ## Market and returns data
 
@@ -112,5 +113,5 @@ v1 is **USD only**. Because `currency` is already on the document, multi-currenc
 - Document model (Kotlin + Zod) with shared `fixtures/` contract tests in JUnit and Vitest.
 - Daily price fetch and cache for the curated catalog (`VOO`, `VTI`, `VXUS`, `SCHD`, `QQQM`, `BTC`, `ETH`).
 - Holdings page backed by Zustand + `localStorage`.
-- Backend-computed net worth valuation view and deterministic projection chart (direct ECharts wrapper).
+- Frontend-computed deterministic projection chart (pure TypeScript module + direct ECharts wrapper) with an editable monthly contribution and FI target marker.
 - Unit tests for `domain/` and a Testcontainers full-server HTTP integration test.

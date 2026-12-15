@@ -1,0 +1,59 @@
+package com.fireup.domain.doc
+
+import com.fireup.domain.Currency
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule
+import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Test
+import java.math.BigDecimal
+import java.nio.file.Files
+import java.nio.file.Path
+import java.time.LocalDate
+
+class UserDocumentFixtureContractTest {
+    private val objectMapper: ObjectMapper = jacksonObjectMapper().registerModule(JavaTimeModule())
+
+    @Test
+    fun `shared fixture deserializes into the Kotlin document model`() {
+        val document = objectMapper.readValue(fixtureJson(), UserDocument::class.java)
+
+        assertThat(document.schemaVersion).isEqualTo(1)
+        assertThat(document.currency).isEqualTo(Currency.USD)
+        assertThat(document.snapshots).hasSize(3)
+
+        assertThat(document.snapshots.map { it.date }).containsExactly(
+            LocalDate.of(2024, 6, 1),
+            LocalDate.of(2025, 6, 1),
+            LocalDate.of(2026, 12, 15),
+        )
+
+        val latest = document.snapshots.last()
+        val brokerage = latest.accounts.filterIsInstance<Brokerage>().single()
+        assertThat(brokerage.name).isEqualTo("Vanguard Brokerage")
+        assertThat(brokerage.balance).isEqualByComparingTo(BigDecimal("84500.00"))
+        assertThat(brokerage.holdings).hasSize(2)
+        assertThat(brokerage.holdings[0].ticker).isEqualTo("VOO")
+        assertThat(brokerage.holdings[0].shares).isEqualByComparingTo(BigDecimal("120"))
+
+        val fixedDeposit = latest.accounts.filterIsInstance<FixedDeposit>().single()
+        assertThat(fixedDeposit.principal).isEqualByComparingTo(BigDecimal("30000.00"))
+        assertThat(fixedDeposit.annualRate).isEqualByComparingTo(BigDecimal("0.0475"))
+        assertThat(fixedDeposit.maturityDate).isEqualTo(LocalDate.of(2027, 6, 15))
+
+        val cash = latest.accounts.filterIsInstance<Cash>().single()
+        assertThat(cash.name).isEqualTo("Emergency Reserve")
+        assertThat(cash.balance).isEqualByComparingTo(BigDecimal("10500.00"))
+
+        assertThat(document.assumptions.brokerageAnnualReturn).isEqualByComparingTo(BigDecimal("0.07"))
+        assertThat(document.assumptions.fixedDepositAnnualReturn).isEqualByComparingTo(BigDecimal("0.0475"))
+        assertThat(document.assumptions.cashAnnualReturn).isEqualByComparingTo(BigDecimal("0.01"))
+    }
+
+    private fun fixtureJson(): String = Files.readString(fixturePath)
+
+    companion object {
+        val fixturePath: Path =
+            Path.of(System.getProperty("user.dir")).resolve("../fixtures/sample-user-document.json").normalize()
+    }
+}

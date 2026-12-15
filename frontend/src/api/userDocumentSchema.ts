@@ -1,0 +1,78 @@
+import { z } from 'zod';
+
+export const CurrencySchema = z.enum(['USD']);
+export type Currency = z.infer<typeof CurrencySchema>;
+
+const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const NON_NEGATIVE_DECIMAL_PATTERN = /^\d+(\.\d+)?$/;
+const SIGNED_DECIMAL_PATTERN = /^-?\d+(\.\d+)?$/;
+
+const isoDateString = z
+  .string()
+  .regex(ISO_DATE_PATTERN, 'Expected an ISO date string (YYYY-MM-DD)');
+
+// Money and shares travel as decimal strings so precision survives the JSON round-trip.
+const nonNegativeDecimalString = z
+  .string()
+  .regex(NON_NEGATIVE_DECIMAL_PATTERN, 'Expected a non-negative decimal string');
+
+const rateString = z
+  .string()
+  .regex(SIGNED_DECIMAL_PATTERN, 'Expected a signed decimal string')
+  .refine((value) => Math.abs(Number(value)) <= 1, 'Rate must be between -1.0 and 1.0');
+
+export const HoldingSchema = z.object({
+  ticker: z.string().min(1),
+  shares: nonNegativeDecimalString,
+});
+
+export const BrokerageAccountSchema = z.object({
+  type: z.literal('Brokerage'),
+  name: z.string().min(1),
+  balance: nonNegativeDecimalString,
+  holdings: z.array(HoldingSchema),
+});
+
+export const FixedDepositAccountSchema = z.object({
+  type: z.literal('FixedDeposit'),
+  name: z.string().min(1),
+  principal: nonNegativeDecimalString,
+  annualRate: rateString,
+  maturityDate: isoDateString,
+});
+
+export const CashAccountSchema = z.object({
+  type: z.literal('Cash'),
+  name: z.string().min(1),
+  balance: nonNegativeDecimalString,
+});
+
+export const AccountSchema = z.discriminatedUnion('type', [
+  BrokerageAccountSchema,
+  FixedDepositAccountSchema,
+  CashAccountSchema,
+]);
+
+export const ReturnAssumptionsSchema = z.object({
+  brokerageAnnualReturn: rateString,
+  fixedDepositAnnualReturn: rateString,
+  cashAnnualReturn: rateString,
+});
+
+export const PortfolioSnapshotSchema = z.object({
+  date: isoDateString,
+  accounts: z.array(AccountSchema),
+});
+
+export const UserDocumentSchema = z.object({
+  schemaVersion: z.number().int().min(1),
+  currency: CurrencySchema,
+  assumptions: ReturnAssumptionsSchema,
+  snapshots: z.array(PortfolioSnapshotSchema).min(1),
+});
+
+export type Holding = z.infer<typeof HoldingSchema>;
+export type Account = z.infer<typeof AccountSchema>;
+export type ReturnAssumptions = z.infer<typeof ReturnAssumptionsSchema>;
+export type PortfolioSnapshot = z.infer<typeof PortfolioSnapshotSchema>;
+export type UserDocument = z.infer<typeof UserDocumentSchema>;

@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 1,
+  "currency": "USD",
+  "assumptions": {
+    "brokerageAnnualReturn": "0.07",
+    "fixedDepositAnnualReturn": "0.0475",
+    "cashAnnualReturn": "0.01"
+  },
+  "snapshots": [
+    {
+      "date": "2024-06-01",
+      "accounts": [
+        {
+          "type": "Brokerage",
+          "name": "Vanguard Brokerage",
+          "balance": "58000.00",
+          "holdings": [
+            { "ticker": "VOO", "shares": "90" },
+            { "ticker": "VXUS", "shares": "150" }
+          ]
+        },
+        {
+          "type": "FixedDeposit",
+          "name": "12-Month Treasury CD",
+          "principal": "20000.00",
+          "annualRate": "0.045",
+          "maturityDate": "2025-06-01"
+        },
+        {
+          "type": "Cash",
+          "name": "Emergency Reserve",
+          "balance": "8500.00"
+        }
+      ]
+    },
+    {
+      "date": "2025-06-01",
+      "accounts": [
+        {
+          "type": "Brokerage",
+          "name": "Vanguard Brokerage",
+          "balance": "71000.00",
+          "holdings": [
+            { "ticker": "VOO", "shares": "105" },
+            { "ticker": "VXUS", "shares": "175" }
+          ]
+        },
+        {
+          "type": "FixedDeposit",
+          "name": "12-Month Treasury CD",
+          "principal": "25000.00",
+          "annualRate": "0.0475",
+          "maturityDate": "2026-06-01"
+        },
+        {
+          "type": "Cash",
+          "name": "Emergency Reserve",
+          "balance": "9500.00"
+        }
+      ]
+    },
+    {
+      "date": "2026-12-15",
+      "accounts": [
+        {
+          "type": "Brokerage",
+          "name": "Vanguard Brokerage",
+          "balance": "84500.00",
+          "holdings": [
+            { "ticker": "VOO", "shares": "120" },
+            { "ticker": "VXUS", "shares": "200" }
+          ]
+        },
+        {
+          "type": "FixedDeposit",
+          "name": "12-Month Treasury CD",
+          "principal": "30000.00",
+          "annualRate": "0.0475",
+          "maturityDate": "2027-06-15"
+        },
+        {
+          "type": "Cash",
+          "name": "Emergency Reserve",
+          "balance": "10500.00"
+        }
+      ]
+    }
+  ]
+}

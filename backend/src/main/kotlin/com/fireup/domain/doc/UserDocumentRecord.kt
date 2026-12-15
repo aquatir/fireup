@@ -10,3 +10,12 @@ data class UserDocumentRecord(
     val docJson: String,
     val updatedAt: Instant,
 )
+
+/** Persisted record with its JSON document deserialized and validated into the domain model. */
+data class StoredUserDocument(
+    val userId: UUID,
+    val schemaVersion: Int,
+    val revision: Long,
+    val doc: UserDocument,
+    val updatedAt: Instant,
+)

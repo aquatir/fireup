@@ -8,6 +8,7 @@ import type {
   TooltipComponentOption,
 } from 'echarts/components';
 import type { ProjectionResult } from '../domain/projection';
+import { formatCompactMoney, formatMoney } from '../utils/format';
 
 /** Option type composed from only the echarts modules registered in `EChart.tsx`. */
 export type NetWorthChartOption = ComposeOption<
@@ -38,19 +39,6 @@ interface TooltipParam {
   seriesName?: string;
   marker?: string;
   value?: [string | number, number];
-}
-
-export function formatUsd(value: string | number): string {
-  const amount = typeof value === 'string' ? Number(value) : value;
-  return `$${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
-
-export function formatCompactUsd(value: number): string {
-  return `$${new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(value)}`;
-}
-
-export function formatRatePercent(rate: string): string {
-  return `${parseFloat((Number(rate) * 100).toPrecision(4))}%`;
 }
 
 function isoDateFromTimestamp(timestamp: number): string {
@@ -169,7 +157,7 @@ export function buildNetWorthChartOption(projection: ProjectionResult): NetWorth
           : 'Actual (user-entered)';
         const rows = list
           .filter((p) => p.seriesName && p.value)
-          .map((p) => `${p.marker ?? ''} ${p.seriesName}: <b>${formatUsd(p.value?.[1] ?? 0)}</b>`)
+          .map((p) => `${p.marker ?? ''} ${p.seriesName}: <b>${formatMoney(p.value?.[1] ?? 0, projection.currency)}</b>`)
           .join('<br/>');
         return `${dateLabel} &middot; <i>${territory}</i><br/>${rows}`;
       },
@@ -182,7 +170,7 @@ export function buildNetWorthChartOption(projection: ProjectionResult): NetWorth
     },
     yAxis: {
       type: 'value',
-      axisLabel: { formatter: (value: number) => formatCompactUsd(value) },
+      axisLabel: { formatter: (value: number) => formatCompactMoney(value, projection.currency) },
       splitLine: { lineStyle: { type: 'dashed' } },
     },
     series,

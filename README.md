@@ -1,45 +1,37 @@
 # Fireup
 
-## Prerequisites
+![Status: In Development](https://img.shields.io/badge/status-in%20development-yellow)
+![Privacy: Local-First](https://img.shields.io/badge/privacy-local--first-brightgreen)
+![Backend: Kotlin](https://img.shields.io/badge/backend-Kotlin-blue)
+![Frontend: React + TypeScript](https://img.shields.io/badge/frontend-React%20%2B%20TypeScript-61dafb)
 
-- **Docker** (for local PostgreSQL)
-- **JDK 25** and **Maven** (for the Kotlin/Javalin backend)
-- **Node.js** and **pnpm** (for the React/TypeScript/Vite frontend)
+**Fireup** is a Financial Independence (FI) tracker and projection tool. It aims to analyze both your current assets and your future financial trajectory in one place — combining a live view of your net worth (assets, liabilities, NAV, performance metrics, and historical changes) with forward-looking FI modeling (contributions, withdrawal rates, life events, market stress tests, Monte Carlo simulations, and multi-scenario comparisons). Calculations run in the browser by default, with optional cloud sync planned.
 
-## Start locally
+## Planned Features
 
-### Option 1: Start everything together
+### Current Net Worth Calculator
 
-Run PostgreSQL (Docker Compose), the backend (`:8080`), and the frontend (`:5173`) with one script:
+- [ ] Add assets
+- [ ] Add liabilities
+- [ ] Calculate NAV from positions and current prices
+- [ ] Calculate staged entry drawdowns
+- [ ] Show historical changes
+- [ ] Calculate TWR, MWR, Cost Basis, NAV, Dividends view, etc., recalculating automatically on asset changes
 
-```bash
-./all-start.sh
-```
+### Net Worth Projection Calculator
 
-Then open <http://localhost:5173> in your browser. Vite proxies `/api/*` requests to the backend on `http://localhost:8080`.
+- [ ] Project net worth from FI target, planned withdrawal rate, monthly contributions, and asset split
+- [ ] Add custom events to the projection (transfers between assets, paying off liabilities, inheritance, bonuses, ESOP appreciation, etc.)
+- [ ] Extrapolate projections with common market scenarios (drawdowns, recessions, historical events such as the dot-com crisis, etc.)
+- [ ] Monte Carlo simulations for different market scenarios
+- [ ] Side-by-side comparison tool for different strategies on the same screen
+- [ ] Parallel scenarios under a single umbrella (e.g., separate accounts for spouse, kids, etc.)
 
-### Option 2: Start each service separately
+### Privacy & Sync
 
-1. Start Postgres:
-   ```bash
-   docker compose up -d
-   ```
-2. Start the backend (`http://localhost:8080`):
-   ```bash
-   ./be-start.sh
-   ```
-3. Start the frontend (`http://localhost:5173`):
-   ```bash
-   ./fe-start.sh
-   ```
+- [x] Browser-only calculation by default
+- [ ] Optional login for cloud saving and multi-device access
 
-## Environment variables
+## Getting Started
 
-Create an optional `.env` file in the project root to override the default configuration:
-
-| Variable | Default | Description |
-|---|---|---|
-| `PORT` | `8080` | HTTP port for the backend server (also used by the Vite `/api` proxy) |
-| `DB_URL` | `jdbc:postgresql://localhost:5432/fireup` | JDBC connection URL for Postgres |
-| `DB_USER` | `fireup` | Postgres database user |
-| `DB_PASSWORD` | `fireup` | Postgres database password |
+See [`docs/starting-app.md`](docs/starting-app.md) for prerequisites, local startup scripts, and environment variables.

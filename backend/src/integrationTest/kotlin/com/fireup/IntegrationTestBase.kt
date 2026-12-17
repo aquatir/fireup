@@ -36,7 +36,7 @@ abstract class IntegrationTestBase {
     @BeforeEach
     fun cleanDatabase() {
         app.database.jdbi.useHandle<Exception> { handle ->
-            handle.execute("TRUNCATE TABLE user_documents CASCADE")
+            handle.execute("TRUNCATE TABLE user_documents, daily_stock_prices, tracked_tickers CASCADE")
         }
     }
 

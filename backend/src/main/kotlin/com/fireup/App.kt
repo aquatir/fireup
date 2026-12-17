@@ -4,26 +4,38 @@ import com.fasterxml.jackson.databind.SerializationFeature
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.fireup.api.ApiRoutes
+import com.fireup.application.StockPriceSyncService
 import com.fireup.application.UserDocumentService
 import com.fireup.config.AppConfig
 import com.fireup.persistence.Database
+import com.fireup.persistence.JdbiStockPriceRepository
 import com.fireup.persistence.UserDocumentRepository
+import com.fireup.providers.FallbackStockPriceProvider
+import com.fireup.providers.StockPriceScheduler
+import com.fireup.providers.StooqPriceProvider
+import com.fireup.providers.YahooFinancePriceProvider
 import io.javalin.Javalin
 import io.javalin.json.JavalinJackson
+import java.net.http.HttpClient
+import java.time.Clock
+import java.time.Duration
 
 class App private constructor(
     val javalin: Javalin,
     val database: Database,
+    val stockPriceSyncService: StockPriceSyncService,
+    private val stockPriceScheduler: StockPriceScheduler?,
 ) : AutoCloseable {
     fun port(): Int = javalin.port()
 
     override fun close() {
+        stockPriceScheduler?.close()
         javalin.stop()
         database.close()
     }
 
     companion object {
-        fun start(config: AppConfig): App {
+        fun start(config: AppConfig, clock: Clock = Clock.systemUTC()): App {
             val database = Database.connectAndMigrate(config)
 
             val objectMapper = jacksonObjectMapper()
@@ -32,7 +44,31 @@ class App private constructor(
 
             val repository = UserDocumentRepository(database.jdbi)
             val userDocumentService = UserDocumentService(repository, objectMapper)
-            val routes = ApiRoutes(userDocumentService)
+
+            val stockPriceRepository = JdbiStockPriceRepository(database.jdbi)
+            val httpClient = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(10))
+                .build()
+            val yahooProvider = YahooFinancePriceProvider(config.priceSync.yahooBaseUrl, httpClient, objectMapper)
+            val stooqProvider = StooqPriceProvider(config.priceSync.stooqBaseUrl, httpClient)
+            val priceProvider = FallbackStockPriceProvider(listOf(yahooProvider, stooqProvider))
+            val stockPriceSyncService = StockPriceSyncService(
+                repository = stockPriceRepository,
+                provider = priceProvider,
+                clock = clock,
+            )
+
+            val scheduler = if (config.priceSync.enabled) {
+                StockPriceScheduler(
+                    syncService = stockPriceSyncService,
+                    seedTickers = config.priceSync.trackedTickers,
+                    intervalHours = config.priceSync.intervalHours,
+                ).also { it.start() }
+            } else {
+                null
+            }
+
+            val routes = ApiRoutes(userDocumentService, stockPriceRepository, config.env)
 
             val javalin = Javalin.create { javalinConfig ->
                 javalinConfig.concurrency.useVirtualThreads = true
@@ -41,7 +77,7 @@ class App private constructor(
             }
             javalin.start(config.port)
 
-            return App(javalin, database)
+            return App(javalin, database, stockPriceSyncService, scheduler)
         }
     }
 }

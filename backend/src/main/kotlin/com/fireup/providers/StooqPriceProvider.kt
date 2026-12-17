@@ -1,6 +1,8 @@
 package com.fireup.providers
 
+import com.fireup.domain.Currency
 import com.fireup.domain.market.DailyPricePoint
+import com.fireup.domain.market.PriceProvider
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.net.URI
@@ -15,7 +17,7 @@ class StooqPriceProvider(
     private val baseUrl: String,
     private val httpClient: HttpClient,
 ) : StockPriceProvider {
-    override val name: String = "stooq"
+    override val name: String = PriceProvider.STOOQ.value
 
     override fun fetchDailyPrices(ticker: String, from: LocalDate, to: LocalDate): List<DailyPricePoint> {
         val stooqSymbol = if (ticker.contains('.')) ticker.lowercase() else "${ticker.lowercase()}.us"
@@ -49,7 +51,7 @@ class StooqPriceProvider(
                 continue
             }
             val date = runCatching { LocalDate.parse(columns[0]) }.getOrNull() ?: continue
-            if (date < from || date > to) {
+            if (date !in from..to) {
                 continue
             }
             val close = runCatching { BigDecimal(columns[4].trim()) }.getOrNull() ?: continue
@@ -57,8 +59,8 @@ class StooqPriceProvider(
                 ticker = ticker,
                 priceDate = date,
                 closePrice = close.setScale(6, RoundingMode.HALF_UP),
-                currency = "USD",
-                provider = name,
+                currency = Currency.USD,
+                provider = PriceProvider.STOOQ,
             )
         }
         return prices.sortedBy { it.priceDate }

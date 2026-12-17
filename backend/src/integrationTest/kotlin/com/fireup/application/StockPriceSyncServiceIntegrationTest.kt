@@ -1,4 +1,4 @@
-package com.fireup.providers
+package com.fireup.application
 
 import com.fireup.IntegrationTestBase
 import com.fireup.config.PriceSyncConfig
@@ -10,7 +10,7 @@ import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-class StockPriceSyncIntegrationTest : IntegrationTestBase() {
+class StockPriceSyncServiceIntegrationTest : IntegrationTestBase() {
     override fun priceSyncConfig(): PriceSyncConfig = PriceSyncConfig(
         enabled = false,
         yahooBaseUrl = wireMock.baseUrl(),

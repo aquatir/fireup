@@ -1,5 +1,7 @@
 package com.fireup.providers
 
+import com.fireup.domain.Currency
+import com.fireup.domain.market.PriceProvider
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
@@ -31,8 +33,8 @@ class StooqPriceProviderTest {
         assertThat(prices).hasSize(2)
         assertThat(prices[0].priceDate).isEqualTo(LocalDate.parse("2024-01-02"))
         assertThat(prices[0].closePrice).isEqualByComparingTo(BigDecimal("101.250000"))
-        assertThat(prices[0].currency).isEqualTo("USD")
-        assertThat(prices[0].provider).isEqualTo("stooq")
+        assertThat(prices[0].currency).isEqualTo(Currency.USD)
+        assertThat(prices[0].provider).isEqualTo(PriceProvider.STOOQ)
         assertThat(prices[1].priceDate).isEqualTo(LocalDate.parse("2024-01-03"))
         assertThat(prices[1].closePrice).isEqualByComparingTo(BigDecimal("102.750000"))
     }

@@ -2,8 +2,10 @@ package com.fireup.api
 
 import com.fireup.application.UserDocumentService
 import com.fireup.config.AppEnv
+import com.fireup.domain.Currency
 import com.fireup.domain.doc.UserDocument
 import com.fireup.domain.market.DailyPricePoint
+import com.fireup.domain.market.PriceProvider
 import com.fireup.persistence.StockPriceRepository
 import io.javalin.config.RoutesConfig
 import java.math.BigDecimal
@@ -27,8 +29,8 @@ data class UserDocumentsListResponse(
 data class StockPricePointResponse(
     val priceDate: LocalDate,
     val closePrice: BigDecimal,
-    val currency: String,
-    val provider: String,
+    val currency: Currency,
+    val provider: PriceProvider,
 )
 
 data class StockPriceSeriesResponse(
@@ -40,8 +42,8 @@ data class LatestStockPriceResponse(
     val ticker: String,
     val priceDate: LocalDate,
     val closePrice: BigDecimal,
-    val currency: String,
-    val provider: String,
+    val currency: Currency,
+    val provider: PriceProvider,
 )
 
 private data class ErrorResponse(val error: String)

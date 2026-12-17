@@ -8,7 +8,7 @@ import com.fireup.application.StockPriceSyncService
 import com.fireup.application.UserDocumentService
 import com.fireup.config.AppConfig
 import com.fireup.persistence.Database
-import com.fireup.persistence.JdbiStockPriceRepository
+import com.fireup.persistence.StockPriceRepository
 import com.fireup.persistence.UserDocumentRepository
 import com.fireup.providers.FallbackStockPriceProvider
 import com.fireup.providers.StockPriceScheduler
@@ -45,7 +45,7 @@ class App private constructor(
             val repository = UserDocumentRepository(database.jdbi)
             val userDocumentService = UserDocumentService(repository, objectMapper)
 
-            val stockPriceRepository = JdbiStockPriceRepository(database.jdbi)
+            val stockPriceRepository = StockPriceRepository(database.jdbi)
             val httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(10))
                 .build()
@@ -53,8 +53,8 @@ class App private constructor(
             val stooqProvider = StooqPriceProvider(config.priceSync.stooqBaseUrl, httpClient)
             val priceProvider = FallbackStockPriceProvider(listOf(yahooProvider, stooqProvider))
             val stockPriceSyncService = StockPriceSyncService(
-                repository = stockPriceRepository,
-                provider = priceProvider,
+                stockPriceRepository = stockPriceRepository,
+                stockPriceProvider = priceProvider,
                 clock = clock,
             )
 

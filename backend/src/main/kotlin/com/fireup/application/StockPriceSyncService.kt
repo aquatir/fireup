@@ -7,8 +7,8 @@ import java.time.Clock
 import java.time.LocalDate
 
 class StockPriceSyncService(
-    private val repository: StockPriceRepository,
-    private val provider: StockPriceProvider,
+    private val stockPriceRepository: StockPriceRepository,
+    private val stockPriceProvider: StockPriceProvider,
     private val clock: Clock = Clock.systemUTC(),
     private val delayBetweenTickersMs: Long = 250L,
 ) {
@@ -16,10 +16,10 @@ class StockPriceSyncService(
 
     fun syncAll(seedTickers: List<String> = emptyList()) {
         if (seedTickers.isNotEmpty()) {
-            repository.seedTickers(seedTickers)
+            stockPriceRepository.seedTickers(seedTickers)
         }
 
-        val activeTickers = repository.findActiveTickers()
+        val activeTickers = stockPriceRepository.findActiveTickers()
         val today = LocalDate.now(clock)
         logger.info(
             "Starting stock price sync for {} tickers: {}",
@@ -27,7 +27,7 @@ class StockPriceSyncService(
             activeTickers.map { it.ticker },
         )
 
-        for ((index, tracked) in activeTickers.withIndex()) {
+        for ([index, tracked] in activeTickers.withIndex()) {
             try {
                 syncTicker(tracked.ticker, tracked.historyBackfilledAt, today)
             } catch (e: Exception) {
@@ -46,7 +46,7 @@ class StockPriceSyncService(
             from = today.minusYears(10)
             isBackfill = true
         } else {
-            val latestDate = repository.findLatestPriceDate(ticker)
+            val latestDate = stockPriceRepository.findLatestPriceDate(ticker)
             if (latestDate != null && !latestDate.isBefore(today)) {
                 logger.info(
                     "Skipped ticker {}: already up to date (latest price_date={})",
@@ -59,15 +59,15 @@ class StockPriceSyncService(
             isBackfill = latestDate == null
         }
 
-        val prices = provider.fetchDailyPrices(ticker, from, today)
+        val prices = stockPriceProvider.fetchDailyPrices(ticker, from, today)
         if (prices.isEmpty()) {
             logger.warn("No price data returned for ticker {} ({}..{})", ticker, from, today)
             return
         }
 
-        repository.upsertPrices(prices)
+        stockPriceRepository.upsertPrices(prices)
         if (isBackfill) {
-            repository.markHistoryBackfilled(ticker, clock.instant())
+            stockPriceRepository.markHistoryBackfilled(ticker, clock.instant())
         }
         logger.info(
             "Updated ticker {}: saved {} price points ({}..{}) via {}",
@@ -75,7 +75,7 @@ class StockPriceSyncService(
             prices.size,
             prices.first().priceDate,
             prices.last().priceDate,
-            prices.last().provider,
+            prices.last().provider.value,
         )
     }
 }

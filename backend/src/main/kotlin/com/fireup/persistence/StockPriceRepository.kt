@@ -1,6 +1,8 @@
 package com.fireup.persistence
 
+import com.fireup.domain.Currency
 import com.fireup.domain.market.DailyPricePoint
+import com.fireup.domain.market.PriceProvider
 import com.fireup.domain.market.TrackedTicker
 import org.jdbi.v3.core.Jdbi
 import java.sql.Date
@@ -9,24 +11,8 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.OffsetDateTime
 
-interface StockPriceRepository {
-    fun seedTickers(tickers: List<String>)
-
-    fun findActiveTickers(): List<TrackedTicker>
-
-    fun findLatestPriceDate(ticker: String): LocalDate?
-
-    fun upsertPrices(prices: List<DailyPricePoint>)
-
-    fun markHistoryBackfilled(ticker: String, at: Instant)
-
-    fun findPrices(ticker: String, from: LocalDate?, to: LocalDate?): List<DailyPricePoint>
-
-    fun findLatestPrice(ticker: String): DailyPricePoint?
-}
-
-class JdbiStockPriceRepository(private val jdbi: Jdbi) : StockPriceRepository {
-    override fun seedTickers(tickers: List<String>) {
+class StockPriceRepository(private val jdbi: Jdbi) {
+    fun seedTickers(tickers: List<String>) {
         if (tickers.isEmpty()) return
         jdbi.useHandle<Exception> { handle ->
             val batch = handle.prepareBatch(
@@ -43,7 +29,7 @@ class JdbiStockPriceRepository(private val jdbi: Jdbi) : StockPriceRepository {
         }
     }
 
-    override fun findActiveTickers(): List<TrackedTicker> =
+    fun findActiveTickers(): List<TrackedTicker> =
         jdbi.withHandle<List<TrackedTicker>, Exception> { handle ->
             handle.createQuery(
                 """
@@ -55,7 +41,7 @@ class JdbiStockPriceRepository(private val jdbi: Jdbi) : StockPriceRepository {
             ).map { rs, _ ->
                 TrackedTicker(
                     ticker = rs.getString("ticker"),
-                    currency = rs.getString("currency"),
+                    currency = Currency.valueOf(rs.getString("currency").trim().uppercase()),
                     active = rs.getBoolean("active"),
                     historyBackfilledAt = rs.getObject("history_backfilled_at", OffsetDateTime::class.java)?.toInstant(),
                     createdAt = rs.getObject("created_at", OffsetDateTime::class.java).toInstant(),
@@ -63,7 +49,7 @@ class JdbiStockPriceRepository(private val jdbi: Jdbi) : StockPriceRepository {
             }.list()
         }
 
-    override fun findLatestPriceDate(ticker: String): LocalDate? =
+    fun findLatestPriceDate(ticker: String): LocalDate? =
         jdbi.withHandle<LocalDate, Exception> { handle ->
             handle.createQuery(
                 """
@@ -80,7 +66,7 @@ class JdbiStockPriceRepository(private val jdbi: Jdbi) : StockPriceRepository {
                 .orElse(null)
         }
 
-    override fun upsertPrices(prices: List<DailyPricePoint>) {
+    fun upsertPrices(prices: List<DailyPricePoint>) {
         if (prices.isEmpty()) return
         jdbi.useHandle<Exception> { handle ->
             val batch = handle.prepareBatch(
@@ -99,15 +85,15 @@ class JdbiStockPriceRepository(private val jdbi: Jdbi) : StockPriceRepository {
                     .bind("ticker", price.ticker)
                     .bind("priceDate", Date.valueOf(price.priceDate))
                     .bind("closePrice", price.closePrice)
-                    .bind("currency", price.currency)
-                    .bind("provider", price.provider)
+                    .bind("currency", price.currency.name)
+                    .bind("provider", price.provider.value)
                     .add()
             }
             batch.execute()
         }
     }
 
-    override fun markHistoryBackfilled(ticker: String, at: Instant) {
+    fun markHistoryBackfilled(ticker: String, at: Instant) {
         jdbi.useHandle<Exception> { handle ->
             handle.createUpdate(
                 "UPDATE tracked_tickers SET history_backfilled_at = :at WHERE ticker = :ticker",
@@ -118,7 +104,7 @@ class JdbiStockPriceRepository(private val jdbi: Jdbi) : StockPriceRepository {
         }
     }
 
-    override fun findPrices(ticker: String, from: LocalDate?, to: LocalDate?): List<DailyPricePoint> =
+    fun findPrices(ticker: String, from: LocalDate?, to: LocalDate?): List<DailyPricePoint> =
         jdbi.withHandle<List<DailyPricePoint>, Exception> { handle ->
             val sql = buildString {
                 append(
@@ -137,13 +123,13 @@ class JdbiStockPriceRepository(private val jdbi: Jdbi) : StockPriceRepository {
                     ticker = rs.getString("ticker"),
                     priceDate = rs.getObject("price_date", LocalDate::class.java),
                     closePrice = rs.getBigDecimal("close_price"),
-                    currency = rs.getString("currency"),
-                    provider = rs.getString("provider"),
+                    currency = Currency.valueOf(rs.getString("currency").trim().uppercase()),
+                    provider = PriceProvider.fromValue(rs.getString("provider")),
                 )
             }.list()
         }
 
-    override fun findLatestPrice(ticker: String): DailyPricePoint? =
+    fun findLatestPrice(ticker: String): DailyPricePoint? =
         jdbi.withHandle<DailyPricePoint, Exception> { handle ->
             handle.createQuery(
                 """
@@ -160,8 +146,8 @@ class JdbiStockPriceRepository(private val jdbi: Jdbi) : StockPriceRepository {
                         ticker = rs.getString("ticker"),
                         priceDate = rs.getObject("price_date", LocalDate::class.java),
                         closePrice = rs.getBigDecimal("close_price"),
-                        currency = rs.getString("currency"),
-                        provider = rs.getString("provider"),
+                        currency = Currency.valueOf(rs.getString("currency").trim().uppercase()),
+                        provider = PriceProvider.fromValue(rs.getString("provider")),
                     )
                 }
                 .findOne()

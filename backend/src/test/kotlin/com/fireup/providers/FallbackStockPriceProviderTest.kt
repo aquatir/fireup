@@ -1,6 +1,8 @@
 package com.fireup.providers
 
+import com.fireup.domain.Currency
 import com.fireup.domain.market.DailyPricePoint
+import com.fireup.domain.market.PriceProvider
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
@@ -10,11 +12,11 @@ class FallbackStockPriceProviderTest {
     private val from = LocalDate.parse("2024-01-01")
     private val to = LocalDate.parse("2024-01-03")
 
-    private fun price(provider: String) = DailyPricePoint(
+    private fun price(provider: PriceProvider) = DailyPricePoint(
         ticker = "VOO",
         priceDate = from,
         closePrice = BigDecimal("100.00"),
-        currency = "USD",
+        currency = Currency.USD,
         provider = provider,
     )
 
@@ -28,13 +30,13 @@ class FallbackStockPriceProviderTest {
         val second = object : StockPriceProvider {
             override val name = "second"
             override fun fetchDailyPrices(ticker: String, from: LocalDate, to: LocalDate): List<DailyPricePoint> =
-                listOf(price("second"))
+                listOf(price(PriceProvider.STOOQ))
         }
 
         val result = FallbackStockPriceProvider(listOf(first, second)).fetchDailyPrices("VOO", from, to)
 
         assertThat(result).hasSize(1)
-        assertThat(result[0].provider).isEqualTo("second")
+        assertThat(result[0].provider).isEqualTo(PriceProvider.STOOQ)
     }
 
     @Test
@@ -47,13 +49,13 @@ class FallbackStockPriceProviderTest {
         val second = object : StockPriceProvider {
             override val name = "second"
             override fun fetchDailyPrices(ticker: String, from: LocalDate, to: LocalDate): List<DailyPricePoint> =
-                listOf(price("second"))
+                listOf(price(PriceProvider.STOOQ))
         }
 
         val result = FallbackStockPriceProvider(listOf(first, second)).fetchDailyPrices("VOO", from, to)
 
         assertThat(result).hasSize(1)
-        assertThat(result[0].provider).isEqualTo("second")
+        assertThat(result[0].provider).isEqualTo(PriceProvider.STOOQ)
     }
 
     @Test

@@ -2,7 +2,9 @@ package com.fireup.providers
 
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.fireup.domain.Currency
 import com.fireup.domain.market.DailyPricePoint
+import com.fireup.domain.market.PriceProvider
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.net.URI
@@ -22,7 +24,7 @@ class YahooFinancePriceProvider(
     private val httpClient: HttpClient,
     private val objectMapper: ObjectMapper,
 ) : StockPriceProvider {
-    override val name: String = "yahoo"
+    override val name: String = PriceProvider.YAHOO.value
 
     override fun fetchDailyPrices(ticker: String, from: LocalDate, to: LocalDate): List<DailyPricePoint> {
         val period1 = from.atStartOfDay(ZoneOffset.UTC).toEpochSecond()
@@ -48,7 +50,7 @@ class YahooFinancePriceProvider(
             return emptyList()
         }
         val result = results.get(0)
-        val currency = result.path("meta").path("currency").asText("USD")
+        val currency = Currency.valueOf(result.path("meta").path("currency").asText("USD").trim().uppercase())
         val timestamps = result.path("timestamp")
         val closes: JsonNode? = result.path("indicators").path("quote").get(0)?.path("close")
         if (!timestamps.isArray || closes == null || !closes.isArray) {
@@ -65,7 +67,7 @@ class YahooFinancePriceProvider(
             val date = Instant.ofEpochSecond(timestamps.get(i).asLong())
                 .atZone(ZoneOffset.UTC)
                 .toLocalDate()
-            if (date < from || date > to) {
+            if (date !in from..to) {
                 continue
             }
             pricesByDate[date] = DailyPricePoint(
@@ -73,7 +75,7 @@ class YahooFinancePriceProvider(
                 priceDate = date,
                 closePrice = closeNode.decimalValue().setScale(6, RoundingMode.HALF_UP),
                 currency = currency,
-                provider = name,
+                provider = PriceProvider.YAHOO,
             )
         }
         return pricesByDate.values.toList()

@@ -15,6 +15,9 @@
 
 - Code changes must be validated with unit tests (`mvn -f backend/pom.xml test`).
 - After the work is done, all integration tests must run as well (`mvn -f backend/pom.xml verify`).
+- Backend integration tests live in `backend/src/integrationTest/kotlin/` and must extend `IntegrationTestBase`.
+- `IntegrationTestBase` owns the shared Testcontainers Postgres instance, WireMock server, app lifecycle, WireMock reset, and database truncation. Do not start/stop `App`, WireMock, or containers in individual integration test classes, and do not truncate tables or reset WireMock there.
+- Individual integration test classes should only configure WireMock stubs, insert/query database state as test data, and call HTTP APIs. Override `appEnv` only when testing environment-specific behavior such as `PROD` routes.
 
 ## Frontend
 

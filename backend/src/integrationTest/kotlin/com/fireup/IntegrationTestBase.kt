@@ -26,6 +26,8 @@ abstract class IntegrationTestBase {
     protected val http: HttpClient = HttpClient.newHttpClient()
     protected val mapper: ObjectMapper = jacksonObjectMapper()
 
+    protected open fun priceSyncConfig(): PriceSyncConfig = PriceSyncConfig(enabled = false)
+
     @BeforeAll
     fun startServices() {
         wireMock = WireMockServer(wireMockConfig().dynamicPort())
@@ -33,11 +35,7 @@ abstract class IntegrationTestBase {
         app = App.start(
             TestPostgres.appConfig(
                 env = appEnv,
-                priceSync = PriceSyncConfig(
-                    enabled = false,
-                    yahooBaseUrl = wireMock.baseUrl(),
-                    stooqBaseUrl = wireMock.baseUrl(),
-                ),
+                priceSync = priceSyncConfig(),
             ),
         )
     }

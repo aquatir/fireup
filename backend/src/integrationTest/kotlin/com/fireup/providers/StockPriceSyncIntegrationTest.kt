@@ -1,16 +1,24 @@
 package com.fireup.providers
 
 import com.fireup.IntegrationTestBase
+import com.fireup.config.PriceSyncConfig
 import com.github.tomakehurst.wiremock.client.WireMock
 import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.ZoneOffset
 
 class StockPriceSyncIntegrationTest : IntegrationTestBase() {
-    @Test
-    fun `sync saves Yahoo prices, falls back to Stooq, serves DEV read API, and skips on second run`() {
+    override fun priceSyncConfig(): PriceSyncConfig = PriceSyncConfig(
+        enabled = false,
+        yahooBaseUrl = wireMock.baseUrl(),
+        stooqBaseUrl = wireMock.baseUrl(),
+    )
+
+    @BeforeEach
+    fun stubProviderResponses() {
         val today = LocalDate.now(ZoneOffset.UTC)
         val yesterday = today.minusDays(1)
         val timestamp1 = yesterday.atStartOfDay(ZoneOffset.UTC).toEpochSecond()
@@ -55,6 +63,12 @@ class StockPriceSyncIntegrationTest : IntegrationTestBase() {
                         .withBody(stooqCsv),
                 ),
         )
+    }
+
+    @Test
+    fun `sync saves Yahoo prices, falls back to Stooq, serves DEV read API, and skips on second run`() {
+        val today = LocalDate.now(ZoneOffset.UTC)
+        val yesterday = today.minusDays(1)
 
         app.stockPriceSyncService.syncAll(listOf("VOO", "SPY"))
 

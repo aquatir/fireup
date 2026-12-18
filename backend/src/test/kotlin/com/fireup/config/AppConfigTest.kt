@@ -17,7 +17,7 @@ class AppConfigTest {
         assertThat(config.priceSync.enabled).isTrue()
         assertThat(config.priceSync.intervalHours).isEqualTo(1L)
         assertThat(config.priceSync.trackedTickers)
-            .containsExactly("SPY", "VOO", "VTI", "QQQ", "QQQM", "SCHD", "SPMO")
+            .containsExactly("SPY", "VOO", "VTI", "VXUS", "QQQ", "QQQM", "SCHD", "SPMO")
         assertThat(config.priceSync.yahooBaseUrl).isEqualTo("https://query1.finance.yahoo.com")
         assertThat(config.priceSync.stooqBaseUrl).isEqualTo("https://stooq.com")
     }

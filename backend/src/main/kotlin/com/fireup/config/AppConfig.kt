@@ -21,7 +21,7 @@ data class PriceSyncConfig(
     val stooqBaseUrl: String = "https://stooq.com",
 ) {
     companion object {
-        val DEFAULT_TICKERS = listOf("SPY", "VOO", "VTI", "QQQ", "QQQM", "SCHD", "SPMO")
+        val DEFAULT_TICKERS = listOf("SPY", "VOO", "VTI", "VXUS", "QQQ", "QQQM", "SCHD", "SPMO")
     }
 }
 

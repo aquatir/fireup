@@ -19,10 +19,10 @@ class StockPriceSyncServiceIntegrationTest : IntegrationTestBase() {
 
     @BeforeEach
     fun stubProviderResponses() {
-        val today = LocalDate.now(ZoneOffset.UTC)
-        val yesterday = today.minusDays(1)
-        val timestamp1 = yesterday.atStartOfDay(ZoneOffset.UTC).toEpochSecond()
-        val timestamp2 = today.atStartOfDay(ZoneOffset.UTC).toEpochSecond()
+        val latestAvailableDate = LocalDate.now(ZoneOffset.UTC).minusDays(1)
+        val previousDay = latestAvailableDate.minusDays(1)
+        val timestamp1 = previousDay.atStartOfDay(ZoneOffset.UTC).toEpochSecond()
+        val timestamp2 = latestAvailableDate.atStartOfDay(ZoneOffset.UTC).toEpochSecond()
         val yahooJson = """
             {
               "chart": {
@@ -37,8 +37,8 @@ class StockPriceSyncServiceIntegrationTest : IntegrationTestBase() {
         """.trimIndent()
         val stooqCsv = """
             Date,Open,High,Low,Close,Volume
-            $yesterday,590.00,592.00,589.00,591.25,1000000
-            $today,591.50,595.00,591.00,594.80,1200000
+            $previousDay,590.00,592.00,589.00,591.25,1000000
+            $latestAvailableDate,591.50,595.00,591.00,594.80,1200000
         """.trimIndent()
 
         wireMock.stubFor(
@@ -67,8 +67,8 @@ class StockPriceSyncServiceIntegrationTest : IntegrationTestBase() {
 
     @Test
     fun `sync saves Yahoo prices, falls back to Stooq, serves DEV read API, and skips on second run`() {
-        val today = LocalDate.now(ZoneOffset.UTC)
-        val yesterday = today.minusDays(1)
+        val latestAvailableDate = LocalDate.now(ZoneOffset.UTC).minusDays(1)
+        val previousDay = latestAvailableDate.minusDays(1)
 
         app.stockPriceSyncService.syncAll(listOf("VOO", "SPY"))
 
@@ -92,13 +92,13 @@ class StockPriceSyncServiceIntegrationTest : IntegrationTestBase() {
         }
         assertThat(backfilled).containsExactly("SPY", "VOO")
 
-        val seriesResponse = get("/api/prices/VOO?from=$yesterday&to=$today")
+        val seriesResponse = get("/api/prices/VOO?from=$previousDay&to=$latestAvailableDate")
         assertThat(seriesResponse.statusCode()).isEqualTo(200)
         val seriesJson = mapper.readTree(seriesResponse.body())
         assertThat(seriesJson.get("ticker").asText()).isEqualTo("VOO")
         val prices = seriesJson.get("prices")
         assertThat(prices).hasSize(2)
-        assertThat(prices.get(0).get("priceDate").asText()).isEqualTo(yesterday.toString())
+        assertThat(prices.get(0).get("priceDate").asText()).isEqualTo(previousDay.toString())
         assertThat(BigDecimal(prices.get(0).get("closePrice").asText()))
             .isEqualByComparingTo(BigDecimal("540.120000"))
         assertThat(prices.get(1).get("provider").asText()).isEqualTo("yahoo")
@@ -107,7 +107,7 @@ class StockPriceSyncServiceIntegrationTest : IntegrationTestBase() {
         assertThat(latestResponse.statusCode()).isEqualTo(200)
         val latestJson = mapper.readTree(latestResponse.body())
         assertThat(latestJson.get("ticker").asText()).isEqualTo("SPY")
-        assertThat(latestJson.get("priceDate").asText()).isEqualTo(today.toString())
+        assertThat(latestJson.get("priceDate").asText()).isEqualTo(latestAvailableDate.toString())
         assertThat(latestJson.get("provider").asText()).isEqualTo("stooq")
         assertThat(BigDecimal(latestJson.get("closePrice").asText()))
             .isEqualByComparingTo(BigDecimal("594.800000"))

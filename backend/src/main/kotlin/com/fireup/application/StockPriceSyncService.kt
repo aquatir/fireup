@@ -20,7 +20,7 @@ class StockPriceSyncService(
         }
 
         val activeTickers = stockPriceRepository.findActiveTickers()
-        val today = LocalDate.now(clock)
+        val latestAvailableDate = LocalDate.now(clock).minusDays(1)
         logger.info(
             "Starting stock price sync for {} tickers: {}",
             activeTickers.size,
@@ -29,7 +29,7 @@ class StockPriceSyncService(
 
         for ([index, tracked] in activeTickers.withIndex()) {
             try {
-                syncTicker(tracked.ticker, tracked.historyBackfilledAt, today)
+                syncTicker(tracked.ticker, tracked.historyBackfilledAt, latestAvailableDate)
             } catch (e: Exception) {
                 logger.error("Failed to sync ticker {}: {}", tracked.ticker, e.message, e)
             }
@@ -39,15 +39,15 @@ class StockPriceSyncService(
         }
     }
 
-    private fun syncTicker(ticker: String, historyBackfilledAt: java.time.Instant?, today: LocalDate) {
+    private fun syncTicker(ticker: String, historyBackfilledAt: java.time.Instant?, latestAvailableDate: LocalDate) {
         val from: LocalDate
         val isBackfill: Boolean
         if (historyBackfilledAt == null) {
-            from = today.minusYears(10)
+            from = latestAvailableDate.minusYears(10)
             isBackfill = true
         } else {
             val latestDate = stockPriceRepository.findLatestPriceDate(ticker)
-            if (latestDate != null && !latestDate.isBefore(today)) {
+            if (latestDate != null && !latestDate.isBefore(latestAvailableDate)) {
                 logger.info(
                     "Skipped ticker {}: already up to date (latest price_date={})",
                     ticker,
@@ -55,13 +55,13 @@ class StockPriceSyncService(
                 )
                 return
             }
-            from = latestDate?.plusDays(1) ?: today.minusYears(10)
+            from = latestDate?.plusDays(1) ?: latestAvailableDate.minusYears(10)
             isBackfill = latestDate == null
         }
 
-        val prices = stockPriceProvider.fetchDailyPrices(ticker, from, today)
+        val prices = stockPriceProvider.fetchDailyPrices(ticker, from, latestAvailableDate)
         if (prices.isEmpty()) {
-            logger.warn("No price data returned for ticker {} ({}..{})", ticker, from, today)
+            logger.warn("No price data returned for ticker {} ({}..{})", ticker, from, latestAvailableDate)
             return
         }
 

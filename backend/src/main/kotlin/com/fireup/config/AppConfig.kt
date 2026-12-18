@@ -9,6 +9,10 @@ data class PriceSyncConfig(
     val yahooBaseUrl: String = "https://query1.finance.yahoo.com",
     val stooqBaseUrl: String = "https://stooq.com",
 ) {
+    init {
+        require(intervalHours > 0) { "priceSync.intervalHours must be positive, got $intervalHours" }
+    }
+
     companion object {
         val DEFAULT_TICKERS = listOf("SPY", "VOO", "VTI", "VXUS", "QQQ", "QQQM", "SCHD", "SPMO")
     }
@@ -29,16 +33,21 @@ data class AppConfig(
             val props = loadProperties(propertiesResource)
             val tickersStr = env["TRACKED_TICKERS"]
                 ?: props.getProperty("price.sync.tickers", PriceSyncConfig.DEFAULT_TICKERS.joinToString(","))
+            val rawEnabled = env["PRICE_SYNC_ENABLED"] ?: props.getProperty("price.sync.enabled", "true")
+            val enabled = rawEnabled.toBooleanStrictOrNull()
+                ?: throw IllegalArgumentException("Invalid PRICE_SYNC_ENABLED value: '$rawEnabled'")
+            val rawInterval = env["PRICE_SYNC_INTERVAL_HOURS"]
+                ?: props.getProperty("price.sync.interval-hours", "1")
+            val intervalHours = rawInterval.toLongOrNull()
+                ?: throw IllegalArgumentException("Invalid PRICE_SYNC_INTERVAL_HOURS value: '$rawInterval'")
             return AppConfig(
                 port = env["PORT"]?.toIntOrNull() ?: 8080,
                 dbUrl = env["DB_URL"] ?: "jdbc:postgresql://localhost:5432/fireup",
                 dbUser = env["DB_USER"] ?: "fireup",
                 dbPassword = env["DB_PASSWORD"] ?: "fireup",
                 priceSync = PriceSyncConfig(
-                    enabled = (env["PRICE_SYNC_ENABLED"] ?: props.getProperty("price.sync.enabled", "true"))
-                        .toBooleanStrict(),
-                    intervalHours = (env["PRICE_SYNC_INTERVAL_HOURS"]
-                        ?: props.getProperty("price.sync.interval-hours", "1")).toLong(),
+                    enabled = enabled,
+                    intervalHours = intervalHours,
                     trackedTickers = tickersStr
                         .split(",")
                         .map { it.trim().uppercase() }

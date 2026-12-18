@@ -6,12 +6,12 @@ import type {
   TooltipComponentOption,
 } from 'echarts/components';
 import type { Currency, PortfolioSnapshot } from '../api/userDocumentSchema';
-import { aggregateSnapshot, round2 } from '../domain/projection';
+import { aggregateCustomByName, aggregateSnapshot, customAccountLabel, round2 } from '../domain/projection';
 import { escapeHtml, formatMoney } from '../utils/format';
 import {
   BROKERAGE_COLOR,
   CASH_COLOR,
-  CUSTOM_COLOR,
+  CUSTOM_COLORS,
   FIXED_DEPOSIT_COLOR,
   TOTAL_COLOR,
 } from './chartPalette';
@@ -28,7 +28,6 @@ export const HISTORY_SERIES_NAMES = {
   brokerage: 'Brokerage',
   fixedDeposit: 'Fixed Deposit',
   cash: 'Cash',
-  custom: 'Custom',
 } as const;
 
 interface HistoryPoint {
@@ -36,7 +35,7 @@ interface HistoryPoint {
   brokerage: number;
   fixedDeposit: number;
   cash: number;
-  custom: number;
+  customByName: Record<string, number>;
   totalNetWorth: number;
 }
 
@@ -44,7 +43,10 @@ function historyPointOfSnapshot(snapshot: PortfolioSnapshot): HistoryPoint {
   const buckets = aggregateSnapshot(snapshot);
   return {
     date: snapshot.date,
-    ...buckets,
+    brokerage: buckets.brokerage,
+    fixedDeposit: buckets.fixedDeposit,
+    cash: buckets.cash,
+    customByName: aggregateCustomByName(snapshot),
     totalNetWorth: round2(
       buckets.brokerage + buckets.fixedDeposit + buckets.cash + buckets.custom,
     ),
@@ -127,20 +129,34 @@ export function buildNetWorthHistoryChartOption(
       data: points.map((point) => point.cash),
     });
   }
-  if (points.some((point) => point.custom > 0)) {
+  const customNames: string[] = [];
+  const seenCustomNames = new Set<string>();
+  for (const point of points) {
+    for (const name of Object.keys(point.customByName)) {
+      if (!seenCustomNames.has(name)) {
+        seenCustomNames.add(name);
+        customNames.push(name);
+      }
+    }
+  }
+  customNames.forEach((name, index) => {
+    if (!points.some((point) => (point.customByName[name] ?? 0) > 0)) {
+      return;
+    }
+    const color = CUSTOM_COLORS[index % CUSTOM_COLORS.length]!;
     series.push({
-      name: HISTORY_SERIES_NAMES.custom,
+      name: customAccountLabel(name),
       type: 'line',
       smooth: true,
       showSymbol: true,
       symbol: 'circle',
       symbolSize: 6,
-      itemStyle: { color: CUSTOM_COLOR },
-      lineStyle: { width: 2, color: CUSTOM_COLOR },
+      itemStyle: { color },
+      lineStyle: { width: 2, color },
       emphasis: { focus: 'series' },
-      data: points.map((point) => point.custom),
+      data: points.map((point) => point.customByName[name] ?? 0),
     });
-  }
+  });
 
   return {
     tooltip: {

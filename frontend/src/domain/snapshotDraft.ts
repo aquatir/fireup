@@ -45,6 +45,7 @@ export const SnapshotDraftSchema = z.object({
   date: z.string(),
   brokerageName: z.string(),
   holdings: z.array(HoldingRowSchema),
+  preservedBrokerageBalance: z.string().optional(),
   fixedDeposits: z.array(FixedDepositRowSchema),
   cashAccounts: z.array(CashRowSchema),
   customAccounts: z.array(CustomRowSchema),
@@ -90,16 +91,24 @@ export function snapshotToDraft(
   const brokerageAccounts = snapshot.accounts.filter(
     (account): account is BrokerageAccount => account.type === 'Brokerage',
   );
+  const holdings = brokerageAccounts.flatMap((account) =>
+    account.holdings.map((holding) => ({
+      id: createId(),
+      ticker: holding.ticker,
+      shares: Number(holding.shares),
+    })),
+  );
+  const preservedBrokerageBalance =
+    brokerageAccounts.length > 0 && holdings.length === 0
+      ? toMoneyString(
+          brokerageAccounts.reduce((sum, account) => sum + Number(account.balance), 0),
+        )
+      : undefined;
   return {
     date: snapshot.date,
     brokerageName: brokerageAccounts[0]?.name ?? 'Brokerage',
-    holdings: brokerageAccounts.flatMap((account) =>
-      account.holdings.map((holding) => ({
-        id: createId(),
-        ticker: holding.ticker,
-        shares: Number(holding.shares),
-      })),
-    ),
+    holdings,
+    ...(preservedBrokerageBalance !== undefined ? { preservedBrokerageBalance } : {}),
     fixedDeposits: snapshot.accounts
       .filter((account): account is FixedDepositAccount => account.type === 'FixedDeposit')
       .map((account) => ({
@@ -146,6 +155,13 @@ export function draftToSnapshot(
         ticker: holding.ticker,
         shares: toSharesString(holding.shares),
       })),
+    });
+  } else if (draft.preservedBrokerageBalance !== undefined) {
+    accounts.push({
+      type: 'Brokerage',
+      name: draft.brokerageName.trim() || 'Brokerage',
+      balance: toMoneyString(Number(draft.preservedBrokerageBalance)),
+      holdings: [],
     });
   }
 

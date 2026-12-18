@@ -5,7 +5,6 @@ import {
   DEFAULT_FI_TARGET,
   DEFAULT_PROJECTION_YEARS,
   ZERO_MONTHLY_CONTRIBUTIONS,
-  getLatestSnapshot,
   getLatestSnapshotOrNull,
   projectNetWorth,
   summarizeFiTarget,
@@ -372,21 +371,17 @@ describe('projectNetWorth', () => {
   });
 });
 
-describe('getLatestSnapshot', () => {
+describe('getLatestSnapshotOrNull', () => {
   it('returns the most recent snapshot regardless of storage order', () => {
     const unsorted = {
       ...document,
       snapshots: [document.snapshots[2]!, document.snapshots[0]!, document.snapshots[1]!],
     };
 
-    expect(getLatestSnapshot(unsorted).date).toBe('2026-12-15');
+    expect(getLatestSnapshotOrNull(unsorted)?.date).toBe('2026-12-15');
   });
 
-  it('throws when the document has no snapshots', () => {
-    expect(() => getLatestSnapshot({ ...document, snapshots: [] })).toThrow(RangeError);
-  });
-
-  it('returns null from getLatestSnapshotOrNull when the document has no snapshots', () => {
+  it('returns null when the document has no snapshots', () => {
     expect(getLatestSnapshotOrNull({ ...document, snapshots: [] })).toBeNull();
     expect(getLatestSnapshotOrNull(document)?.date).toBe('2026-12-15');
   });

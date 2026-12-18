@@ -52,4 +52,26 @@ describe('buildNetWorthHistoryChartOption', () => {
     const total = seriesOf(option)[0];
     expect(total?.data).toEqual([5000, 7000]);
   });
+
+  it('draws named custom accounts as separate series', () => {
+    const snapshots: PortfolioSnapshot[] = [
+      {
+        date: '2026-12-15',
+        accounts: [
+          { type: 'Custom', name: 'Private Equity', balance: '2000.00', annualRate: '0.09' },
+          { type: 'Custom', name: 'Crypto', balance: '500.00', annualRate: '0.05' },
+        ],
+      },
+    ];
+
+    const option = buildNetWorthHistoryChartOption(snapshots, 'USD');
+    const names = seriesOf(option).map((series) => series.name);
+
+    expect(names).toEqual([
+      HISTORY_SERIES_NAMES.total,
+      'Custom - Private Equity',
+      'Custom - Crypto',
+    ]);
+    expect(seriesOf(option).slice(1).map((series) => series.data)).toEqual([[2000], [500]]);
+  });
 });

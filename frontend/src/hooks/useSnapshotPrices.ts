@@ -29,11 +29,13 @@ export function useSnapshotPrices(
   const [tickerLoadError, setTickerLoadError] = useState<string | null>(null);
   const [priceCache, setPriceCache] = useState<Record<string, StockPriceResponse | null>>({});
   const [priceErrors, setPriceErrors] = useState<Record<string, string>>({});
+  const [retryGeneration, setRetryGeneration] = useState(0);
   const inFlightRef = useRef<Map<string, symbol>>(new Map());
 
   const resetErrors = useCallback(() => {
     setPriceErrors({});
     inFlightRef.current = new Map();
+    setRetryGeneration((gen) => gen + 1);
   }, []);
 
   // Load the tracked ticker catalog for the searchable dropdown.
@@ -119,7 +121,7 @@ export function useSnapshotPrices(
     // priceCache/priceErrors are intentionally omitted: cache updates must not abort
     // still-running sibling requests for the same snapshot date.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [opened, date, holdings]);
+  }, [opened, date, holdings, retryGeneration]);
 
   return { tickers, tickerLoadError, priceCache, priceErrors, resetErrors };
 }

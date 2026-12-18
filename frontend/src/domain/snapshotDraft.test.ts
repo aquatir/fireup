@@ -79,6 +79,29 @@ describe('snapshotDraft', () => {
     expect(localStorage.getItem(SNAPSHOT_DRAFT_STORAGE_KEY)).toBeNull();
   });
 
+  it('round-trips a snapshot with a balance-only brokerage account', () => {
+    const snapshot: PortfolioSnapshot = {
+      date: '2026-12-18',
+      accounts: [
+        {
+          type: 'Brokerage',
+          name: 'Vanguard Brokerage',
+          balance: '50000.00',
+          holdings: [],
+        },
+      ],
+    };
+    let nextId = 0;
+    const createId = () => `row-${++nextId}`;
+
+    const draftData = snapshotToDraft(snapshot, createId);
+    expect(draftData.holdings).toEqual([]);
+    expect(draftData.preservedBrokerageBalance).toBe('50000.00');
+
+    const roundTripped = draftToSnapshot(draftData, 0);
+    expect(roundTripped).toEqual(snapshot);
+  });
+
   it('round-trips a snapshot through draft data while preserving maturityDate', () => {
     const snapshot: PortfolioSnapshot = {
       date: '2026-12-18',

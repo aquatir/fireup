@@ -134,12 +134,12 @@ export function useProjectionSettings(
 
   const handleMonthlyContributionChange = (value: number) => {
     setMonthlyContribution(value);
-    persistProjectionSettings(value, fiTarget, effectiveAllocation.percents);
+    persistProjectionSettings(value, fiTarget, effectiveAllocation.validPercents);
   };
 
   const handleFiTargetChange = (value: number) => {
     setFiTarget(value);
-    persistProjectionSettings(monthlyContribution, value, effectiveAllocation.percents);
+    persistProjectionSettings(monthlyContribution, value, effectiveAllocation.validPercents);
   };
 
   const handleAllocationPercentsChange = (next: Record<string, number>) => {
@@ -156,7 +156,9 @@ export function useProjectionSettings(
         validPercents: total === 100 ? normalized : base.validPercents,
       };
     });
-    persistProjectionSettings(monthlyContribution, fiTarget, normalized);
+    if (total === 100) {
+      persistProjectionSettings(monthlyContribution, fiTarget, normalized);
+    }
   };
 
   return {

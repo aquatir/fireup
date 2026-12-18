@@ -38,19 +38,28 @@ export const FixedDepositAccountSchema = z.object({
   name: z.string().min(1),
   principal: nonNegativeDecimalString,
   annualRate: rateString,
-  maturityDate: isoDateString,
+  maturityDate: isoDateString.optional(),
 });
 
 export const CashAccountSchema = z.object({
   type: z.literal('Cash'),
   name: z.string().min(1),
   balance: nonNegativeDecimalString,
+  annualRate: rateString.optional(),
+});
+
+export const CustomAccountSchema = z.object({
+  type: z.literal('Custom'),
+  name: z.string().min(1),
+  balance: nonNegativeDecimalString,
+  annualRate: rateString,
 });
 
 export const AccountSchema = z.discriminatedUnion('type', [
   BrokerageAccountSchema,
   FixedDepositAccountSchema,
   CashAccountSchema,
+  CustomAccountSchema,
 ]);
 
 export const ReturnAssumptionsSchema = z.object({
@@ -68,10 +77,14 @@ export const UserDocumentSchema = z.object({
   schemaVersion: z.number().int().min(1),
   currency: CurrencySchema,
   assumptions: ReturnAssumptionsSchema,
-  snapshots: z.array(PortfolioSnapshotSchema).min(1),
+  snapshots: z.array(PortfolioSnapshotSchema),
 });
 
 export type Holding = z.infer<typeof HoldingSchema>;
+export type BrokerageAccount = z.infer<typeof BrokerageAccountSchema>;
+export type FixedDepositAccount = z.infer<typeof FixedDepositAccountSchema>;
+export type CashAccount = z.infer<typeof CashAccountSchema>;
+export type CustomAccount = z.infer<typeof CustomAccountSchema>;
 export type Account = z.infer<typeof AccountSchema>;
 export type ReturnAssumptions = z.infer<typeof ReturnAssumptionsSchema>;
 export type PortfolioSnapshot = z.infer<typeof PortfolioSnapshotSchema>;

@@ -24,6 +24,7 @@ const TOTAL_COLOR = '#12b886';
 const BROKERAGE_COLOR = '#228be6';
 const FIXED_DEPOSIT_COLOR = '#fd7e14';
 const CASH_COLOR = '#868e96';
+const CUSTOM_COLOR = '#7950f2';
 const SEPARATOR_COLOR = '#adb5bd';
 const FI_TARGET_COLOR = '#f59f00';
 
@@ -32,6 +33,7 @@ export const NET_WORTH_SERIES_NAMES = {
   brokerage: 'Brokerage',
   fixedDeposit: 'Fixed Deposit',
   cash: 'Cash',
+  custom: 'Custom',
 } as const;
 
 /** Minimal shape of a single echarts axis-tooltip callback parameter we rely on. */
@@ -101,7 +103,10 @@ export function buildNetWorthChartOption(projection: ProjectionResult): NetWorth
         data: [[{ xAxis: projection.projectionStartDate }, { xAxis: lastDate }]],
       },
     },
-    {
+  ];
+
+  if (projection.points.some((p) => p.brokerage > 0)) {
+    series.push({
       name: NET_WORTH_SERIES_NAMES.brokerage,
       type: 'line',
       smooth: true,
@@ -111,8 +116,10 @@ export function buildNetWorthChartOption(projection: ProjectionResult): NetWorth
       lineStyle: { width: 2, color: BROKERAGE_COLOR },
       emphasis: { focus: 'series' },
       data: projection.points.map((p) => [p.date, p.brokerage]),
-    },
-    {
+    });
+  }
+  if (projection.points.some((p) => p.fixedDeposit > 0)) {
+    series.push({
       name: NET_WORTH_SERIES_NAMES.fixedDeposit,
       type: 'line',
       smooth: true,
@@ -122,8 +129,10 @@ export function buildNetWorthChartOption(projection: ProjectionResult): NetWorth
       lineStyle: { width: 2, color: FIXED_DEPOSIT_COLOR },
       emphasis: { focus: 'series' },
       data: projection.points.map((p) => [p.date, p.fixedDeposit]),
-    },
-    {
+    });
+  }
+  if (projection.points.some((p) => p.cash > 0)) {
+    series.push({
       name: NET_WORTH_SERIES_NAMES.cash,
       type: 'line',
       smooth: true,
@@ -133,8 +142,21 @@ export function buildNetWorthChartOption(projection: ProjectionResult): NetWorth
       lineStyle: { width: 2, type: 'dashed', color: CASH_COLOR },
       emphasis: { focus: 'series' },
       data: projection.points.map((p) => [p.date, p.cash]),
-    },
-  ];
+    });
+  }
+  if (projection.points.some((p) => p.custom > 0)) {
+    series.push({
+      name: NET_WORTH_SERIES_NAMES.custom,
+      type: 'line',
+      smooth: true,
+      symbol: 'circle',
+      symbolSize: 4,
+      itemStyle: { color: CUSTOM_COLOR },
+      lineStyle: { width: 2, color: CUSTOM_COLOR },
+      emphasis: { focus: 'series' },
+      data: projection.points.map((p) => [p.date, p.custom]),
+    });
+  }
 
   return {
     tooltip: {

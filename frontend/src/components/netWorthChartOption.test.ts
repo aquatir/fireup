@@ -22,6 +22,7 @@ const projection: ProjectionResult = {
       brokerage: 58000,
       fixedDeposit: 20000,
       cash: 8500,
+      custom: 0,
       totalNetWorth: 86500,
     },
     {
@@ -30,6 +31,7 @@ const projection: ProjectionResult = {
       brokerage: 84500,
       fixedDeposit: 30000,
       cash: 10500,
+      custom: 0,
       totalNetWorth: 125000,
     },
     {
@@ -38,6 +40,7 @@ const projection: ProjectionResult = {
       brokerage: 90415,
       fixedDeposit: 31425,
       cash: 10605,
+      custom: 0,
       totalNetWorth: 132445,
     },
   ],
@@ -86,6 +89,39 @@ describe('buildNetWorthChartOption', () => {
     expect(totalSeries.markArea?.data).toEqual([
       [{ xAxis: '2026-12-15' }, { xAxis: '2027-12-15' }],
     ]);
+  });
+
+  it('omits bucket series that stay at zero across the projection', () => {
+    const onlyFixedDeposit = buildNetWorthChartOption({
+      ...projection,
+      points: projection.points.map((point) => ({
+        ...point,
+        brokerage: 0,
+        cash: 0,
+        custom: 0,
+        totalNetWorth: point.fixedDeposit,
+      })),
+    });
+
+    const names = seriesOf(onlyFixedDeposit).map((s) => s.name);
+    expect(names).toEqual([
+      NET_WORTH_SERIES_NAMES.total,
+      NET_WORTH_SERIES_NAMES.fixedDeposit,
+    ]);
+  });
+
+  it('draws a Custom series when the projection contains custom instruments', () => {
+    const withCustom = buildNetWorthChartOption({
+      ...projection,
+      points: projection.points.map((point) => ({ ...point, custom: 1000 })),
+    });
+
+    const names = seriesOf(withCustom).map((s) => s.name);
+    expect(names).toContain(NET_WORTH_SERIES_NAMES.custom);
+    const customSeries = seriesOf(withCustom).find(
+      (s) => s.name === NET_WORTH_SERIES_NAMES.custom,
+    );
+    expect(customSeries?.data?.[1]).toEqual(['2026-12-15', 1000]);
   });
 
   it('omits the FI target marker when the target is not reached', () => {

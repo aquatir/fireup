@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Badge, Group, NumberInput } from '@mantine/core';
-import type { ContributionAllocationPercents } from '../domain/projection';
+import type { AllocationEntry } from '../domain/allocation';
 
 interface NumericFieldProps {
   label: string;
@@ -78,8 +78,9 @@ export interface ProjectionControlsProps {
   onMonthlyContributionChange: (value: number) => void;
   fiTarget: number;
   onFiTargetChange: (value: number) => void;
-  allocationPercents: ContributionAllocationPercents;
-  onAllocationPercentsChange: (allocation: ContributionAllocationPercents) => void;
+  activeAllocations: AllocationEntry[];
+  allocationPercents: Record<string, number>;
+  onAllocationPercentsChange: (next: Record<string, number>) => void;
   allocationTotal: number;
 }
 
@@ -88,11 +89,12 @@ export function ProjectionControls({
   onMonthlyContributionChange,
   fiTarget,
   onFiTargetChange,
+  activeAllocations,
   allocationPercents,
   onAllocationPercentsChange,
   allocationTotal,
 }: ProjectionControlsProps) {
-  const allocationIsValid = allocationTotal === 100;
+  const showSplitWarning = activeAllocations.length > 0 && allocationTotal !== 100;
 
   return (
     <Group gap="sm" align="flex-end" wrap="wrap" mb="md">
@@ -118,42 +120,23 @@ export function ProjectionControls({
         value={fiTarget}
         onChange={onFiTargetChange}
       />
-      <NumericField
-        label="Brokerage"
-        suffix="%"
-        decimalScale={0}
-        min={0}
-        max={100}
-        step={5}
-        width={110}
-        value={allocationPercents.brokerage}
-        onChange={(brokerage) => onAllocationPercentsChange({ ...allocationPercents, brokerage })}
-      />
-      <NumericField
-        label="Fixed Deposit"
-        suffix="%"
-        decimalScale={0}
-        min={0}
-        max={100}
-        step={5}
-        width={110}
-        value={allocationPercents.fixedDeposit}
-        onChange={(fixedDeposit) =>
-          onAllocationPercentsChange({ ...allocationPercents, fixedDeposit })
-        }
-      />
-      <NumericField
-        label="Cash"
-        suffix="%"
-        decimalScale={0}
-        min={0}
-        max={100}
-        step={5}
-        width={110}
-        value={allocationPercents.cash}
-        onChange={(cash) => onAllocationPercentsChange({ ...allocationPercents, cash })}
-      />
-      {!allocationIsValid && (
+      {activeAllocations.map((allocation) => (
+        <NumericField
+          key={allocation.key}
+          label={`${allocation.label} %`}
+          suffix="%"
+          decimalScale={0}
+          min={0}
+          max={100}
+          step={5}
+          width={120}
+          value={allocationPercents[allocation.key] ?? 0}
+          onChange={(value) =>
+            onAllocationPercentsChange({ ...allocationPercents, [allocation.key]: value })
+          }
+        />
+      ))}
+      {showSplitWarning && (
         <Badge color="yellow" variant="light" mb={6}>
           Split total: {allocationTotal}% (must equal 100%)
         </Badge>

@@ -129,6 +129,32 @@ class StockPriceRepository(private val jdbi: Jdbi) {
             }.list()
         }
 
+    fun findPriceOnOrBefore(ticker: String, date: LocalDate): DailyPricePoint? =
+        jdbi.withHandle<DailyPricePoint, Exception> { handle ->
+            handle.createQuery(
+                """
+                SELECT ticker, price_date, close_price, currency, provider
+                FROM daily_stock_prices
+                WHERE ticker = :ticker AND price_date <= :date
+                ORDER BY price_date DESC
+                LIMIT 1
+                """.trimIndent(),
+            )
+                .bind("ticker", ticker)
+                .bind("date", Date.valueOf(date))
+                .map { rs, _ ->
+                    DailyPricePoint(
+                        ticker = rs.getString("ticker"),
+                        priceDate = rs.getObject("price_date", LocalDate::class.java),
+                        closePrice = rs.getBigDecimal("close_price"),
+                        currency = Currency.valueOf(rs.getString("currency").trim().uppercase()),
+                        provider = PriceProvider.fromValue(rs.getString("provider")),
+                    )
+                }
+                .findOne()
+                .orElse(null)
+        }
+
     fun findLatestPrice(ticker: String): DailyPricePoint? =
         jdbi.withHandle<DailyPricePoint, Exception> { handle ->
             handle.createQuery(

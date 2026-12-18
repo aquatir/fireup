@@ -1,137 +1,272 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Stack, Text, Title } from '@mantine/core';
-import sampleDocumentJson from '../../../fixtures/sample-user-document.json';
-import { UserDocumentSchema, type UserDocument } from '../api/userDocumentSchema';
+import { useMemo, useState } from 'react';
+import { Alert, Stack, Tabs, Text, Title } from '@mantine/core';
+import type { PortfolioSnapshot } from '../api/userDocumentSchema';
 import { AccountsSnapshotCard } from '../components/AccountsSnapshotCard';
 import { AppLayout } from '../components/AppLayout';
-import { CloudDocumentsCard } from '../components/CloudDocumentsCard';
+import { NetWorthHistoryChart } from '../components/NetWorthHistoryChart';
 import { NetWorthProjectionChart } from '../components/NetWorthProjectionChart';
 import { PortfolioMetricsGrid, type Metric } from '../components/PortfolioMetricsGrid';
-import { accountRows } from '../domain/accountRows';
+import { SnapshotEditorModal } from '../components/SnapshotEditorModal';
+import { accountRows, snapshotTotalValue } from '../domain/accountRows';
 import {
-  DEFAULT_CONTRIBUTION_ALLOCATION,
-  DEFAULT_CONTRIBUTION_ALLOCATION_PERCENTS,
-  DEFAULT_FI_TARGET,
-  DEFAULT_MONTHLY_CONTRIBUTION,
-  DEFAULT_PROJECTION_YEARS,
   allocationTotalPercent,
-  getLatestSnapshot,
+  buildAllocationEntries,
+  defaultAllocationPercents,
+  toMonthlyContributions,
+} from '../domain/allocation';
+import {
+  DEFAULT_FI_TARGET,
+  DEFAULT_PROJECTION_YEARS,
+  getLatestSnapshotOrNull,
   projectNetWorth,
-  toContributionAllocation,
-  type ContributionAllocation,
-  type ContributionAllocationPercents,
 } from '../domain/projection';
-import { useUserDocumentsStore } from '../store/useUserDocumentsStore';
+import { usePortfolioStore } from '../store/usePortfolioStore';
 import { formatMoney } from '../utils/format';
 
-// Shared contract fixture: also deserialized by backend JUnit tests.
-const sampleDocument: UserDocument = UserDocumentSchema.parse(sampleDocumentJson);
-const latestSnapshot = getLatestSnapshot(sampleDocument);
-const latestAccountRows = accountRows(latestSnapshot, sampleDocument.currency);
-
 interface AllocationState {
-  percents: ContributionAllocationPercents;
-  valid: ContributionAllocation;
+  signature: string;
+  percents: Record<string, number>;
+  validPercents: Record<string, number>;
 }
 
 export function HomePage() {
-  const documents = useUserDocumentsStore((s) => s.documents);
-  const status = useUserDocumentsStore((s) => s.status);
-  const error = useUserDocumentsStore((s) => s.error);
-  const loadDocuments = useUserDocumentsStore((s) => s.loadDocuments);
+  const document = usePortfolioStore((s) => s.document);
+  const upsertSnapshot = usePortfolioStore((s) => s.upsertSnapshot);
+  const deleteSnapshot = usePortfolioStore((s) => s.deleteSnapshot);
 
-  const [monthlyContribution, setMonthlyContribution] = useState(DEFAULT_MONTHLY_CONTRIBUTION);
+  const [monthlyContribution, setMonthlyContribution] = useState(0);
   const [fiTarget, setFiTarget] = useState(DEFAULT_FI_TARGET);
-  const [allocationState, setAllocationState] = useState<AllocationState>({
-    percents: DEFAULT_CONTRIBUTION_ALLOCATION_PERCENTS,
-    valid: DEFAULT_CONTRIBUTION_ALLOCATION,
-  });
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editingSnapshot, setEditingSnapshot] = useState<PortfolioSnapshot | null>(null);
 
-  const allocationTotal = allocationTotalPercent(allocationState.percents);
+  const latestSnapshot = useMemo(() => getLatestSnapshotOrNull(document), [document]);
+  const selectedSnapshot = useMemo(
+    () => document.snapshots.find((snapshot) => snapshot.date === selectedDate) ?? latestSnapshot,
+    [document.snapshots, selectedDate, latestSnapshot],
+  );
+  const selectedRows = useMemo(
+    () => (selectedSnapshot ? accountRows(selectedSnapshot, document.currency) : []),
+    [selectedSnapshot, document.currency],
+  );
+  const selectedTotalValue = selectedSnapshot
+    ? formatMoney(snapshotTotalValue(selectedSnapshot), document.currency)
+    : formatMoney(0, document.currency);
 
-  const handleAllocationPercentsChange = (percents: ContributionAllocationPercents) => {
+  const activeAllocations = useMemo(
+    () => buildAllocationEntries(latestSnapshot),
+    [latestSnapshot],
+  );
+  const allocationSignature = activeAllocations.map((entry) => entry.key).join('|');
+  const defaultsForAllocations = useMemo(
+    () => defaultAllocationPercents(activeAllocations),
+    [activeAllocations],
+  );
+  const [allocationState, setAllocationState] = useState<AllocationState>(() => ({
+    signature: allocationSignature,
+    percents: defaultsForAllocations,
+    validPercents: defaultsForAllocations,
+  }));
+  const effectiveAllocation = useMemo<AllocationState>(() => {
+    if (allocationState.signature === allocationSignature) {
+      return allocationState;
+    }
+    return {
+      signature: allocationSignature,
+      percents: defaultsForAllocations,
+      validPercents: defaultsForAllocations,
+    };
+  }, [allocationState, allocationSignature, defaultsForAllocations]);
+
+  const allocationTotal = allocationTotalPercent(
+    effectiveAllocation.percents,
+    activeAllocations,
+  );
+
+  const monthlyContributions = useMemo(
+    () =>
+      toMonthlyContributions(
+        monthlyContribution,
+        effectiveAllocation.validPercents,
+        activeAllocations,
+      ),
+    [monthlyContribution, effectiveAllocation.validPercents, activeAllocations],
+  );
+
+  // Projections are computed locally in the browser.
+  const projection = useMemo(
+    () =>
+      latestSnapshot
+        ? projectNetWorth(document, {
+            years: DEFAULT_PROJECTION_YEARS,
+            fiTarget,
+            monthlyContributions,
+          })
+        : null,
+    [document, latestSnapshot, fiTarget, monthlyContributions],
+  );
+
+  const handleAllocationPercentsChange = (next: Record<string, number>) => {
+    const normalized: Record<string, number> = {};
+    for (const entry of activeAllocations) {
+      normalized[entry.key] = next[entry.key] ?? 0;
+    }
+    const total = allocationTotalPercent(normalized, activeAllocations);
     setAllocationState((current) => {
-      // Mid-edit totals keep the last valid chart allocation.
-      const valid = toContributionAllocation(percents);
-      return valid ? { percents, valid } : { ...current, percents };
+      const base = current.signature === allocationSignature ? current : effectiveAllocation;
+      return {
+        signature: allocationSignature,
+        percents: normalized,
+        validPercents: total === 100 ? normalized : base.validPercents,
+      };
     });
   };
 
-  // Projections are computed locally in the browser; no financial data is sent to the backend.
-  const projection = useMemo(
-    () =>
-      projectNetWorth(sampleDocument, {
-        years: DEFAULT_PROJECTION_YEARS,
-        monthlyContribution,
-        fiTarget,
-        contributionAllocation: allocationState.valid,
-      }),
-    [monthlyContribution, fiTarget, allocationState.valid],
-  );
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void loadDocuments(controller.signal);
-    return () => controller.abort();
-  }, [loadDocuments]);
-
   const latestActualPoint =
-    projection.points.find((point) => point.date === projection.projectionStartDate) ?? null;
+    projection?.points.find((point) => point.date === projection.projectionStartDate) ?? null;
 
   const metrics: Metric[] = [
     {
       label: 'Estimated Net Worth',
       value: latestActualPoint
-        ? formatMoney(latestActualPoint.totalNetWorth, sampleDocument.currency)
-        : '…',
-      subtitle: `Latest user-entered snapshot (${latestSnapshot.date}, test data)`,
+        ? formatMoney(latestActualPoint.totalNetWorth, document.currency)
+        : '\u2014',
+      subtitle: latestSnapshot
+        ? `Latest user-entered snapshot (${latestSnapshot.date})`
+        : 'No snapshots yet',
     },
     {
       label: 'Monthly Contribution',
-      value: formatMoney(monthlyContribution, sampleDocument.currency),
-      subtitle: 'Editable in the projection chart',
+      value: formatMoney(monthlyContribution, document.currency),
+      subtitle: 'Editable in the controls below',
     },
     {
       label: 'FI Target',
-      value: formatMoney(fiTarget, sampleDocument.currency),
-      subtitle: projection.fiTargetHitDate
+      value: formatMoney(fiTarget, document.currency),
+      subtitle: projection?.fiTargetHitDate
         ? `Reached ${projection.fiTargetHitDate}`
         : 'Not reached within the projection horizon',
     },
   ];
 
+  const handleAddSnapshot = () => {
+    setEditingSnapshot(null);
+    setEditorOpen(true);
+  };
+
+  const handleEditSnapshot = () => {
+    if (!selectedSnapshot) {
+      return;
+    }
+    setEditingSnapshot(selectedSnapshot);
+    setEditorOpen(true);
+  };
+
+  const handleSaveSnapshot = (snapshot: PortfolioSnapshot) => {
+    upsertSnapshot(snapshot);
+    setSelectedDate(snapshot.date);
+  };
+
+  const handleDeleteSnapshot = () => {
+    if (!selectedSnapshot) {
+      return;
+    }
+    deleteSnapshot(selectedSnapshot.date);
+    setSelectedDate(null);
+  };
+
   return (
-    <AppLayout status={status}>
+    <AppLayout status="idle">
       <Stack gap="lg">
         <div>
-          <Title order={2}>Portfolio Overview (Test Data)</Title>
+          <Title order={2}>Portfolio Overview</Title>
           <Text c="dimmed" size="sm">
-            A sample user document with historical snapshots, plus a net worth projection
-            computed locally in your browser over {DEFAULT_PROJECTION_YEARS} years.
+            Enter your dated portfolio snapshots and view a net worth projection over{' '}
+            {DEFAULT_PROJECTION_YEARS} years. Your portfolio is stored in this browser&apos;s
+            localStorage.
           </Text>
         </div>
 
-        <PortfolioMetricsGrid metrics={metrics} />
+        <Tabs
+          defaultValue="current-net-worth"
+          variant="pills"
+          color="teal"
+          radius="md"
+          keepMounted={false}
+        >
+          <Tabs.List
+            grow
+            mb="md"
+            p={4}
+            style={{
+              border: '1px solid var(--mantine-color-default-border)',
+              borderRadius: 'var(--mantine-radius-md)',
+            }}
+          >
+            <Tabs.Tab value="current-net-worth" fz="md" fw={600} py="sm">
+              Current Net Worth
+            </Tabs.Tab>
+            <Tabs.Tab value="net-worth-projection" fz="md" fw={600} py="sm">
+              Net Worth Projection
+            </Tabs.Tab>
+          </Tabs.List>
 
-        <NetWorthProjectionChart
-          projection={projection}
-          assumptions={sampleDocument.assumptions}
-          monthlyContribution={monthlyContribution}
-          onMonthlyContributionChange={setMonthlyContribution}
-          fiTarget={fiTarget}
-          onFiTargetChange={setFiTarget}
-          allocationPercents={allocationState.percents}
-          onAllocationPercentsChange={handleAllocationPercentsChange}
-          allocationTotal={allocationTotal}
-        />
+          <Tabs.Panel value="current-net-worth" pt="md">
+            <Stack gap="lg">
+              <AccountsSnapshotCard
+                snapshotDate={selectedSnapshot?.date ?? null}
+                rows={selectedRows}
+                totalValue={selectedTotalValue}
+                snapshots={document.snapshots}
+                onSelectDate={setSelectedDate}
+                onAddSnapshot={handleAddSnapshot}
+                onEditSnapshot={handleEditSnapshot}
+                onDeleteSnapshot={handleDeleteSnapshot}
+                canDelete={selectedSnapshot !== null}
+              />
+              {document.snapshots.length > 0 ? (
+                <NetWorthHistoryChart
+                  snapshots={document.snapshots}
+                  currency={document.currency}
+                />
+              ) : (
+                <Alert color="blue" variant="light" title="No history yet">
+                  Add a portfolio snapshot above to see your net worth history.
+                </Alert>
+              )}
+            </Stack>
+          </Tabs.Panel>
 
-        <AccountsSnapshotCard snapshotDate={latestSnapshot.date} rows={latestAccountRows} />
+          <Tabs.Panel value="net-worth-projection" pt="md">
+            {projection && latestSnapshot ? (
+              <Stack gap="lg">
+                <PortfolioMetricsGrid metrics={metrics} />
+                <NetWorthProjectionChart
+                  projection={projection}
+                  monthlyContribution={monthlyContribution}
+                  onMonthlyContributionChange={setMonthlyContribution}
+                  fiTarget={fiTarget}
+                  onFiTargetChange={setFiTarget}
+                  activeAllocations={activeAllocations}
+                  allocationPercents={effectiveAllocation.percents}
+                  onAllocationPercentsChange={handleAllocationPercentsChange}
+                  allocationTotal={allocationTotal}
+                  showControls
+                />
+              </Stack>
+            ) : (
+              <Alert color="blue" variant="light" title="No projection yet">
+                Add a snapshot in Current Net Worth to build a projection.
+              </Alert>
+            )}
+          </Tabs.Panel>
+        </Tabs>
 
-        <CloudDocumentsCard
-          documents={documents}
-          status={status}
-          error={error}
-          onRefresh={() => void loadDocuments()}
+        <SnapshotEditorModal
+          opened={editorOpen}
+          onClose={() => setEditorOpen(false)}
+          initialSnapshot={editingSnapshot}
+          onSave={handleSaveSnapshot}
         />
       </Stack>
     </AppLayout>

@@ -18,6 +18,9 @@ import {
   SEPARATOR_COLOR,
   TOTAL_COLOR,
 } from './chartPalette';
+import { NET_WORTH_SERIES_NAMES, collectCustomNames } from './netWorthSeries';
+
+export { NET_WORTH_SERIES_NAMES };
 
 /** Option type composed from only the echarts modules registered in `EChart.tsx`. */
 export type NetWorthChartOption = ComposeOption<
@@ -28,13 +31,6 @@ export type NetWorthChartOption = ComposeOption<
   | MarkLineComponentOption
   | TooltipComponentOption
 >;
-
-export const NET_WORTH_SERIES_NAMES = {
-  total: 'Total Net Worth',
-  brokerage: 'Brokerage',
-  fixedDeposit: 'Fixed Deposit',
-  cash: 'Cash',
-} as const;
 
 /** Minimal shape of a single echarts axis-tooltip callback parameter we rely on. */
 interface TooltipParam {
@@ -144,16 +140,7 @@ export function buildNetWorthChartOption(projection: ProjectionResult): NetWorth
       data: projection.points.map((p) => [p.date, p.cash]),
     });
   }
-  const customNames: string[] = [];
-  const seenCustomNames = new Set<string>();
-  for (const point of projection.points) {
-    for (const name of Object.keys(point.customByName)) {
-      if (!seenCustomNames.has(name)) {
-        seenCustomNames.add(name);
-        customNames.push(name);
-      }
-    }
-  }
+  const customNames = collectCustomNames(projection.points);
   customNames.forEach((name, index) => {
     if (!projection.points.some((point) => (point.customByName[name] ?? 0) > 0)) {
       return;

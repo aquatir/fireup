@@ -70,7 +70,7 @@ export function useProjectionSettings(
     () => buildAllocationEntries(latestSnapshot),
     [latestSnapshot],
   );
-  const allocationSignature = activeAllocations.map((entry) => entry.key).join('|');
+  const allocationSignature = JSON.stringify(activeAllocations.map((entry) => entry.key));
   const defaultsForAllocations = useMemo(
     () => defaultAllocationPercents(activeAllocations),
     [activeAllocations],
@@ -92,12 +92,24 @@ export function useProjectionSettings(
     if (allocationState.signature === allocationSignature) {
       return allocationState;
     }
+    const saved = matchingSavedAllocations(
+      activeAllocations,
+      savedSettings?.allocations ?? undefined,
+    );
+    const percents = saved ?? defaultsForAllocations;
+    const total = allocationTotalPercent(percents, activeAllocations);
     return {
       signature: allocationSignature,
-      percents: defaultsForAllocations,
-      validPercents: defaultsForAllocations,
+      percents,
+      validPercents: total === 100 ? percents : defaultsForAllocations,
     };
-  }, [allocationState, allocationSignature, defaultsForAllocations]);
+  }, [
+    allocationState,
+    allocationSignature,
+    defaultsForAllocations,
+    activeAllocations,
+    savedSettings,
+  ]);
 
   const allocationTotal = allocationTotalPercent(
     effectiveAllocation.percents,

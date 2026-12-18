@@ -48,7 +48,7 @@ export function HomePage() {
     handleMonthlyContributionChange,
     handleFiTargetChange,
     handleAllocationPercentsChange,
-  } = useProjectionSettings(latestSnapshot ?? null);
+  } = useProjectionSettings(latestSnapshot);
 
   // Projections are computed locally in the browser.
   const projection = useMemo(
@@ -192,7 +192,6 @@ export function HomePage() {
                   allocationPercents={allocationPercents}
                   onAllocationPercentsChange={handleAllocationPercentsChange}
                   allocationTotal={allocationTotal}
-                  showControls
                 />
               </Stack>
             ) : (
@@ -208,6 +207,7 @@ export function HomePage() {
           onClose={() => setEditorOpen(false)}
           initialSnapshot={editingSnapshot}
           onSave={handleSaveSnapshot}
+          currency={document.currency}
         />
       </Stack>
     </AppLayout>

@@ -4,6 +4,7 @@ import com.fireup.persistence.StockPriceRepository
 import com.fireup.providers.StockPriceProvider
 import org.slf4j.LoggerFactory
 import java.time.Clock
+import java.time.DayOfWeek
 import java.time.LocalDate
 
 class StockPriceSyncService(
@@ -69,6 +70,16 @@ class StockPriceSyncService(
             isBackfill = latestDate == null
         }
 
+        if (!isBackfill && !hasWeekday(from, latestAvailableDate)) {
+            logger.info(
+                "Skipped ticker {}: no trading days in {}..{}",
+                ticker,
+                from,
+                latestAvailableDate,
+            )
+            return
+        }
+
         val prices = stockPriceProvider.fetchDailyPrices(ticker, from, latestAvailableDate)
         if (prices.isEmpty()) {
             logger.warn("No price data returned for ticker {} ({}..{})", ticker, from, latestAvailableDate)
@@ -87,5 +98,17 @@ class StockPriceSyncService(
             prices.last().priceDate,
             prices.last().provider.value,
         )
+    }
+
+    private fun hasWeekday(from: LocalDate, to: LocalDate): Boolean {
+        var cursor = from
+        while (!cursor.isAfter(to)) {
+            val dayOfWeek = cursor.dayOfWeek
+            if (dayOfWeek != DayOfWeek.SATURDAY && dayOfWeek != DayOfWeek.SUNDAY) {
+                return true
+            }
+            cursor = cursor.plusDays(1)
+        }
+        return false
     }
 }

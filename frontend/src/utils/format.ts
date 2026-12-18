@@ -19,6 +19,13 @@ export function formatCompactMoney(value: number, currency: Currency): string {
   }).format(value);
 }
 
+export function localTodayIsoDate(now: Date = new Date()): string {
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 export function formatRatePercent(rate: string): string {
   return `${parseFloat((Number(rate) * 100).toPrecision(4))}%`;
 }

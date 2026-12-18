@@ -38,10 +38,23 @@ class AppConfigTest {
     }
 
     @Test
-    fun `fromEnv falls back to default port when PORT is not a valid integer`() {
-        val config = AppConfig.fromEnv(mapOf("PORT" to "not-a-port"))
+    fun `fromEnv accepts port zero`() {
+        val config = AppConfig.fromEnv(mapOf("PORT" to "0"))
 
-        assertThat(config.port).isEqualTo(8080)
+        assertThat(config.port).isEqualTo(0)
+    }
+
+    @Test
+    fun `fromEnv rejects invalid PORT values`() {
+        for (rawPort in listOf("not-a-port", "-1", "70000")) {
+            val threw = runCatching {
+                AppConfig.fromEnv(mapOf("PORT" to rawPort))
+            }
+
+            assertThat(threw.exceptionOrNull())
+                .isInstanceOf(IllegalArgumentException::class.java)
+                .hasMessageContaining("PORT")
+        }
     }
 
     @Test

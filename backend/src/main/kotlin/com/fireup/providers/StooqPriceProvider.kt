@@ -14,6 +14,7 @@ import java.nio.charset.StandardCharsets
 import java.time.Duration
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.util.TreeMap
 
 class StooqPriceProvider(
     private val baseUrl: String,
@@ -47,7 +48,7 @@ class StooqPriceProvider(
             return emptyList()
         }
 
-        val prices = mutableListOf<DailyPricePoint>()
+        val pricesByDate = TreeMap<LocalDate, DailyPricePoint>()
         for (line in lines.drop(1)) {
             val columns = line.split(',')
             if (columns.size < 5) {
@@ -58,7 +59,10 @@ class StooqPriceProvider(
                 continue
             }
             val close = runCatching { BigDecimal(columns[4].trim()) }.getOrNull() ?: continue
-            prices += DailyPricePoint(
+            if (close < BigDecimal.ZERO) {
+                continue
+            }
+            pricesByDate[date] = DailyPricePoint(
                 ticker = ticker,
                 priceDate = date,
                 closePrice = close.setScale(6, RoundingMode.HALF_UP),
@@ -66,6 +70,6 @@ class StooqPriceProvider(
                 provider = PriceProvider.STOOQ,
             )
         }
-        return prices.sortedBy { it.priceDate }
+        return pricesByDate.values.toList()
     }
 }

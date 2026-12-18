@@ -49,6 +49,33 @@ class YahooFinancePriceProviderTest {
     }
 
     @Test
+    fun `parseResponse skips non-integral timestamps and negative closes`() {
+        val json = """
+            {
+              "chart": {
+                "result": [{
+                  "meta": { "currency": "USD", "symbol": "VOO" },
+                  "timestamp": [null, 1704067200.5, 1704153600, 1704240000],
+                  "indicators": { "quote": [{ "close": [100.0, 101.0, -5.0, 102.0] }] }
+                }],
+                "error": null
+              }
+            }
+        """.trimIndent()
+
+        val prices = provider.parseResponse(
+            body = json,
+            ticker = "VOO",
+            from = LocalDate.parse("2024-01-01"),
+            to = LocalDate.parse("2024-01-03"),
+        )
+
+        assertThat(prices).hasSize(1)
+        assertThat(prices[0].priceDate).isEqualTo(LocalDate.parse("2024-01-03"))
+        assertThat(prices[0].closePrice).isEqualByComparingTo(BigDecimal("102.000000"))
+    }
+
+    @Test
     fun `parseResponse returns empty list when result is empty`() {
         val prices = provider.parseResponse(
             body = """{"chart":{"result":null,"error":{"code":"Not Found"}}}""",

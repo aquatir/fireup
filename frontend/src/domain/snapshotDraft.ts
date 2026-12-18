@@ -66,7 +66,18 @@ export type HoldingValuation =
   | { key: string; value: number; state: 'priced'; price: StockPriceResponse };
 
 export function numericValue(value: unknown): number {
-  return typeof value === 'number' && Number.isFinite(value) ? value : 0;
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value : 0;
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (trimmed === '') {
+      return 0;
+    }
+    const parsed = Number(trimmed);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+  return 0;
 }
 
 export function toMoneyString(value: unknown): string {
@@ -98,10 +109,16 @@ export function snapshotToDraft(
       shares: Number(holding.shares),
     })),
   );
+  const balanceOnlyBrokerageAccounts = brokerageAccounts.filter(
+    (account) => account.holdings.length === 0,
+  );
   const preservedBrokerageBalance =
-    brokerageAccounts.length > 0 && holdings.length === 0
+    balanceOnlyBrokerageAccounts.length > 0
       ? toMoneyString(
-          brokerageAccounts.reduce((sum, account) => sum + Number(account.balance), 0),
+          balanceOnlyBrokerageAccounts.reduce(
+            (sum, account) => sum + Number(account.balance),
+            0,
+          ),
         )
       : undefined;
   return {
@@ -147,10 +164,15 @@ export function draftToSnapshot(
   );
 
   if (holdingsWithTicker.length > 0) {
+    const totalBrokerageBalance =
+      brokerageBalance +
+      (draft.preservedBrokerageBalance !== undefined
+        ? numericValue(draft.preservedBrokerageBalance)
+        : 0);
     accounts.push({
       type: 'Brokerage',
       name: draft.brokerageName.trim() || 'Brokerage',
-      balance: toMoneyString(brokerageBalance),
+      balance: toMoneyString(totalBrokerageBalance),
       holdings: holdingsWithTicker.map((holding) => ({
         ticker: holding.ticker,
         shares: toSharesString(holding.shares),

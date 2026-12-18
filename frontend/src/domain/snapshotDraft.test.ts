@@ -7,6 +7,7 @@ import {
   draftTargetKey,
   draftToSnapshot,
   loadSnapshotDraft,
+  numericValue,
   saveSnapshotDraft,
   snapshotToDraft,
   valuateHoldings,
@@ -142,6 +143,46 @@ describe('snapshotDraft', () => {
     const roundTripped = draftToSnapshot(draftData, 12000);
 
     expect(roundTripped).toEqual(snapshot);
+  });
+
+  it('parses numeric strings and ignores blank or non-numeric values', () => {
+    expect(numericValue('123.45')).toBe(123.45);
+    expect(numericValue('')).toBe(0);
+    expect(numericValue('   ')).toBe(0);
+    expect(numericValue('abc')).toBe(0);
+    expect(numericValue(Number.NaN)).toBe(0);
+  });
+
+  it('preserves balance-only brokerage accounts alongside holdings accounts', () => {
+    const snapshot: PortfolioSnapshot = {
+      date: '2026-12-18',
+      accounts: [
+        {
+          type: 'Brokerage',
+          name: 'Vanguard Brokerage',
+          balance: '12000.00',
+          holdings: [{ ticker: 'VOO', shares: '10' }],
+        },
+        {
+          type: 'Brokerage',
+          name: 'Settlement Cash',
+          balance: '5000.00',
+          holdings: [],
+        },
+      ],
+    };
+    let nextId = 0;
+    const createId = () => `row-${++nextId}`;
+
+    const draftData = snapshotToDraft(snapshot, createId);
+    expect(draftData.holdings).toHaveLength(1);
+    expect(draftData.preservedBrokerageBalance).toBe('5000.00');
+
+    const roundTripped = draftToSnapshot(draftData, 12000);
+    expect(roundTripped.accounts[0]).toMatchObject({
+      type: 'Brokerage',
+      balance: '17000.00',
+    });
   });
 
   it('evaluates holding rows for every pricing state', () => {

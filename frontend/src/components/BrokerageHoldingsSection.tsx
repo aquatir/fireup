@@ -1,4 +1,5 @@
 import { Button, Group, NumberInput, Select, Stack, Text, TextInput, Title } from '@mantine/core';
+import type { Currency } from '../api/userDocumentSchema';
 import type { HoldingRow, HoldingValuation } from '../domain/snapshotDraft';
 import { formatMoney } from '../utils/format';
 
@@ -12,6 +13,7 @@ export interface BrokerageHoldingsSectionProps {
   date: string;
   brokerageBalance: number;
   hasHoldingsWithTicker: boolean;
+  currency: Currency;
   onUpdateHolding: (id: string, patch: Partial<HoldingRow>) => void;
   onRemoveHolding: (id: string) => void;
   onAddHolding: () => void;
@@ -27,6 +29,7 @@ export function BrokerageHoldingsSection({
   date,
   brokerageBalance,
   hasHoldingsWithTicker,
+  currency,
   onUpdateHolding,
   onRemoveHolding,
   onAddHolding,
@@ -119,7 +122,7 @@ export function BrokerageHoldingsSection({
         </Button>
         {hasHoldingsWithTicker && (
           <Text size="sm" fw={600}>
-            Brokerage value: {formatMoney(brokerageBalance, 'USD')}
+            Brokerage value: {formatMoney(brokerageBalance, currency)}
           </Text>
         )}
       </Group>

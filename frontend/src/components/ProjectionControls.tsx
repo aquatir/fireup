@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Badge, Group, NumberInput } from '@mantine/core';
 import type { AllocationEntry } from '../domain/allocation';
+import { numericValue } from '../domain/snapshotDraft';
 
 interface NumericFieldProps {
   label: string;
@@ -50,7 +51,7 @@ function NumericField({
       value={draft}
       onChange={(next) => {
         setDraft(next);
-        const numeric = typeof next === 'number' ? next : 0;
+        const numeric = numericValue(next);
         lastEmittedRef.current = numeric;
         onChange(numeric);
       }}

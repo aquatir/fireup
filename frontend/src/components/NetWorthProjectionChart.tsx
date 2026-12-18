@@ -17,7 +17,6 @@ interface NetWorthProjectionChartProps {
   allocationPercents: Record<string, number>;
   onAllocationPercentsChange: (next: Record<string, number>) => void;
   allocationTotal: number;
-  showControls?: boolean;
 }
 
 export function NetWorthProjectionChart({
@@ -30,7 +29,6 @@ export function NetWorthProjectionChart({
   allocationPercents,
   onAllocationPercentsChange,
   allocationTotal,
-  showControls = true,
 }: NetWorthProjectionChartProps) {
   const option = useMemo(() => buildNetWorthChartOption(projection), [projection]);
   const fiSummary = useMemo(() => summarizeFiTarget(projection), [projection]);
@@ -55,18 +53,16 @@ export function NetWorthProjectionChart({
         </Badge>
       </Group>
 
-      {showControls && (
-        <ProjectionControls
-          monthlyContribution={monthlyContribution}
-          onMonthlyContributionChange={onMonthlyContributionChange}
-          fiTarget={fiTarget}
-          onFiTargetChange={onFiTargetChange}
-          activeAllocations={activeAllocations}
-          allocationPercents={allocationPercents}
-          onAllocationPercentsChange={onAllocationPercentsChange}
-          allocationTotal={allocationTotal}
-        />
-      )}
+      <ProjectionControls
+        monthlyContribution={monthlyContribution}
+        onMonthlyContributionChange={onMonthlyContributionChange}
+        fiTarget={fiTarget}
+        onFiTargetChange={onFiTargetChange}
+        activeAllocations={activeAllocations}
+        allocationPercents={allocationPercents}
+        onAllocationPercentsChange={onAllocationPercentsChange}
+        allocationTotal={allocationTotal}
+      />
 
       <EChart option={option} height={380} />
 

@@ -2,6 +2,7 @@ package com.fireup.application
 
 import com.fireup.domain.market.DailyPricePoint
 import com.fireup.domain.market.TrackedTicker
+import com.fireup.domain.market.normalizeTicker
 import com.fireup.persistence.StockPriceRepository
 import java.time.LocalDate
 
@@ -19,6 +20,4 @@ class StockPriceQueryService(
 
     fun getPrices(ticker: String, from: LocalDate?, to: LocalDate?): List<DailyPricePoint> =
         stockPriceRepository.findPrices(normalizeTicker(ticker), from, to)
-
-    private fun normalizeTicker(ticker: String): String = ticker.trim().uppercase()
 }

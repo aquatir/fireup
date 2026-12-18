@@ -1,4 +1,5 @@
 import type { PortfolioSnapshot, ReturnAssumptions, UserDocument } from '../api/userDocumentSchema';
+import { localTodayIsoDate } from '../utils/format';
 
 export interface ProjectionPoint {
   date: string;
@@ -71,8 +72,10 @@ const MAX_YEARS = 100;
 export const round2 = (value: number): number => Math.round(value * 100) / 100;
 
 function addYears(isoDate: string, years: number): string {
-  const [year, month, day] = isoDate.split('-').map(Number);
-  const date = new Date(Date.UTC((year ?? 0) + years, (month ?? 1) - 1, day ?? 1));
+  const [year = 0, month = 1, day = 1] = isoDate.split('-').map(Number);
+  const targetYear = year + years;
+  const maxDay = new Date(Date.UTC(targetYear, month, 0)).getUTCDate();
+  const date = new Date(Date.UTC(targetYear, month - 1, Math.min(day, maxDay)));
   return date.toISOString().slice(0, 10);
 }
 
@@ -176,7 +179,7 @@ function compoundMonths(
   monthlyContribution: number,
   months: number,
 ): number {
-  const monthlyRate = Math.pow(1 + annualRate, 1 / 12) - 1;
+  const monthlyRate = annualRate <= -1 ? -1 : Math.pow(1 + annualRate, 1 / 12) - 1;
   let result = balance;
   for (let month = 0; month < months; month += 1) {
     result = result * (1 + monthlyRate) + monthlyContribution;
@@ -466,7 +469,7 @@ export function projectNetWorth(
  */
 export function summarizeFiTarget(
   projection: ProjectionResult,
-  asOf: string = new Date().toISOString().slice(0, 10),
+  asOf: string = localTodayIsoDate(),
 ): FiTargetSummary {
   const hitPoint = projection.fiTargetHitDate
     ? projection.points.find((point) => point.date === projection.fiTargetHitDate)

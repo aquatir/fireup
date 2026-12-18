@@ -113,4 +113,32 @@ describe('sample-user-document fixture contract', () => {
     const accounts = document.snapshots[0]?.accounts ?? [];
     expect(accounts.map((a) => a.type)).toEqual(['FixedDeposit', 'Cash', 'Custom']);
   });
+
+  it('fills defaults for omitted holdings and allocations', () => {
+    const document = UserDocumentSchema.parse({
+      schemaVersion: 1,
+      currency: 'USD',
+      assumptions: {
+        brokerageAnnualReturn: '0.07',
+        fixedDepositAnnualReturn: '0.0475',
+        cashAnnualReturn: '0.01',
+      },
+      snapshots: [
+        {
+          date: '2026-12-15',
+          accounts: [{ type: 'Brokerage', name: 'Vanguard', balance: '1000.00' }],
+        },
+      ],
+      projectionSettings: {
+        monthlyContribution: '1000.00',
+        fiTarget: '1000000.00',
+      },
+    });
+
+    expect(document.snapshots[0]?.accounts[0]).toMatchObject({
+      type: 'Brokerage',
+      holdings: [],
+    });
+    expect(document.projectionSettings?.allocations).toEqual({});
+  });
 });

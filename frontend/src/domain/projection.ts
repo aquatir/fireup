@@ -92,16 +92,6 @@ function sortedSnapshotsOf(document: UserDocument): UserDocument['snapshots'] {
   return [...document.snapshots].sort((a, b) => a.date.localeCompare(b.date));
 }
 
-/** The most recent user-entered snapshot, regardless of the order it is stored in. */
-export function getLatestSnapshot(document: UserDocument): PortfolioSnapshot {
-  const sortedSnapshots = sortedSnapshotsOf(document);
-  const latest = sortedSnapshots[sortedSnapshots.length - 1];
-  if (!latest) {
-    throw new RangeError('document must contain at least one snapshot');
-  }
-  return latest;
-}
-
 /** The most recent user-entered snapshot, or `null` when the document has none yet. */
 export function getLatestSnapshotOrNull(document: UserDocument): PortfolioSnapshot | null {
   const sortedSnapshots = sortedSnapshotsOf(document);
@@ -141,7 +131,7 @@ export function aggregateSnapshot(snapshot: UserDocument['snapshots'][number]): 
   };
 }
 
-function aggregateCustomByName(
+export function aggregateCustomByName(
   snapshot: UserDocument['snapshots'][number],
 ): Record<string, number> {
   const sums: Record<string, number> = {};

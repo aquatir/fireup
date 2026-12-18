@@ -86,7 +86,7 @@ class ApiRoutes(
         }
 
         routes.get("/api/prices/{ticker}/latest") { ctx ->
-            val ticker = ctx.pathParam("ticker").uppercase()
+            val ticker = normalizeTicker(ctx.pathParam("ticker"))
             val latest = stockPriceQueryService.getLatestPrice(ticker)
             if (latest == null) {
                 ctx.status(404)
@@ -97,7 +97,7 @@ class ApiRoutes(
         }
 
         routes.get("/api/prices/{ticker}/on/{date}") { ctx ->
-            val ticker = ctx.pathParam("ticker").uppercase()
+            val ticker = normalizeTicker(ctx.pathParam("ticker"))
             val date = try {
                 LocalDate.parse(ctx.pathParam("date"))
             } catch (e: DateTimeParseException) {
@@ -115,7 +115,7 @@ class ApiRoutes(
         }
 
         routes.get("/api/prices/{ticker}") { ctx ->
-            val ticker = ctx.pathParam("ticker").uppercase()
+            val ticker = normalizeTicker(ctx.pathParam("ticker"))
             val from = try {
                 parseDateParam(ctx.queryParam("from"))
             } catch (e: DateTimeParseException) {
@@ -152,6 +152,8 @@ class ApiRoutes(
             )
         }
     }
+
+    private fun normalizeTicker(raw: String): String = raw.trim().uppercase()
 
     private fun parseDateParam(value: String?): LocalDate? =
         if (value.isNullOrBlank()) null else LocalDate.parse(value)

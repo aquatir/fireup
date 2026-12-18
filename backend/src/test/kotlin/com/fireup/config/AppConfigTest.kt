@@ -62,4 +62,37 @@ class AppConfigTest {
         assertThat(config.priceSync.yahooBaseUrl).isEqualTo("http://localhost:1234")
         assertThat(config.priceSync.stooqBaseUrl).isEqualTo("http://localhost:5678")
     }
+
+    @Test
+    fun `fromEnv rejects invalid PRICE_SYNC_ENABLED values`() {
+        val threw = runCatching {
+            AppConfig.fromEnv(mapOf("PRICE_SYNC_ENABLED" to "yes"))
+        }
+
+        assertThat(threw.exceptionOrNull())
+            .isInstanceOf(IllegalArgumentException::class.java)
+            .hasMessageContaining("PRICE_SYNC_ENABLED")
+    }
+
+    @Test
+    fun `fromEnv rejects non-numeric PRICE_SYNC_INTERVAL_HOURS values`() {
+        val threw = runCatching {
+            AppConfig.fromEnv(mapOf("PRICE_SYNC_INTERVAL_HOURS" to "abc"))
+        }
+
+        assertThat(threw.exceptionOrNull())
+            .isInstanceOf(IllegalArgumentException::class.java)
+            .hasMessageContaining("PRICE_SYNC_INTERVAL_HOURS")
+    }
+
+    @Test
+    fun `fromEnv rejects non-positive PRICE_SYNC_INTERVAL_HOURS values`() {
+        val threw = runCatching {
+            AppConfig.fromEnv(mapOf("PRICE_SYNC_INTERVAL_HOURS" to "0"))
+        }
+
+        assertThat(threw.exceptionOrNull())
+            .isInstanceOf(IllegalArgumentException::class.java)
+            .hasMessageContaining("priceSync.intervalHours")
+    }
 }

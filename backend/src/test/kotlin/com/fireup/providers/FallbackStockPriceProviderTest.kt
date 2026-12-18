@@ -4,6 +4,7 @@ import com.fireup.domain.Currency
 import com.fireup.domain.market.DailyPricePoint
 import com.fireup.domain.market.PriceProvider
 import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
 import java.time.LocalDate
@@ -74,5 +75,32 @@ class FallbackStockPriceProviderTest {
         val result = FallbackStockPriceProvider(listOf(first, second)).fetchDailyPrices("VOO", from, to)
 
         assertThat(result).isEmpty()
+    }
+
+    @Test
+    fun `rethrows InterruptedException without trying later providers`() {
+        var secondCalled = false
+        val first = object : StockPriceProvider {
+            override val name = "first"
+            override fun fetchDailyPrices(ticker: String, from: LocalDate, to: LocalDate): List<DailyPricePoint> =
+                throw InterruptedException("shutdown")
+        }
+        val second = object : StockPriceProvider {
+            override val name = "second"
+            override fun fetchDailyPrices(ticker: String, from: LocalDate, to: LocalDate): List<DailyPricePoint> {
+                secondCalled = true
+                return listOf(price(PriceProvider.STOOQ))
+            }
+        }
+
+        try {
+            assertThrows(InterruptedException::class.java) {
+                FallbackStockPriceProvider(listOf(first, second)).fetchDailyPrices("VOO", from, to)
+            }
+            assertThat(secondCalled).isFalse()
+            assertThat(Thread.interrupted()).isTrue()
+        } finally {
+            Thread.interrupted()
+        }
     }
 }

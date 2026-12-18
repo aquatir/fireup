@@ -61,6 +61,9 @@ export function SnapshotEditorModal({
   const [date, setDate] = useState(todayIsoDate());
   const [brokerageName, setBrokerageName] = useState('Brokerage');
   const [holdings, setHoldings] = useState<HoldingRow[]>([]);
+  const [preservedBrokerageBalance, setPreservedBrokerageBalance] = useState<string | undefined>(
+    undefined,
+  );
   const [fixedDeposits, setFixedDeposits] = useState<FixedDepositRow[]>([]);
   const [cashAccounts, setCashAccounts] = useState<CashRow[]>([]);
   const [customAccounts, setCustomAccounts] = useState<CustomRow[]>([]);
@@ -91,6 +94,7 @@ export function SnapshotEditorModal({
       setDate(draft.date);
       setBrokerageName(draft.brokerageName);
       setHoldings(draft.holdings);
+      setPreservedBrokerageBalance(draft.preservedBrokerageBalance);
       setFixedDeposits(draft.fixedDeposits);
       setCashAccounts(draft.cashAccounts);
       setCustomAccounts(draft.customAccounts);
@@ -104,6 +108,7 @@ export function SnapshotEditorModal({
       setDate(todayIsoDate());
       setBrokerageName('Brokerage');
       setHoldings([]);
+      setPreservedBrokerageBalance(undefined);
       setFixedDeposits([]);
       setCashAccounts([]);
       setCustomAccounts([]);
@@ -115,6 +120,7 @@ export function SnapshotEditorModal({
     setDate(draftData.date);
     setBrokerageName(draftData.brokerageName);
     setHoldings(draftData.holdings);
+    setPreservedBrokerageBalance(draftData.preservedBrokerageBalance);
     setFixedDeposits(draftData.fixedDeposits);
     setCashAccounts(draftData.cashAccounts);
     setCustomAccounts(draftData.customAccounts);
@@ -132,6 +138,7 @@ export function SnapshotEditorModal({
       date,
       brokerageName,
       holdings,
+      ...(preservedBrokerageBalance !== undefined ? { preservedBrokerageBalance } : {}),
       fixedDeposits,
       cashAccounts,
       customAccounts,
@@ -143,6 +150,7 @@ export function SnapshotEditorModal({
     date,
     brokerageName,
     holdings,
+    preservedBrokerageBalance,
     fixedDeposits,
     cashAccounts,
     customAccounts,
@@ -178,7 +186,7 @@ export function SnapshotEditorModal({
   });
 
   const updateHolding = (id: string, patch: Partial<HoldingRow>) => {
-    setHoldings((prev) => prev.map((row) => (row.id === id ? { ...row, ...patch } : row)));
+    setHoldings((prev) => updateRows(prev, id, patch));
   };
 
   const handleSave = () => {
@@ -198,6 +206,7 @@ export function SnapshotEditorModal({
           date,
           brokerageName,
           holdings,
+          ...(preservedBrokerageBalance !== undefined ? { preservedBrokerageBalance } : {}),
           fixedDeposits,
           cashAccounts,
           customAccounts,

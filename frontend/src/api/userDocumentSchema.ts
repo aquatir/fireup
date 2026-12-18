@@ -30,7 +30,7 @@ export const BrokerageAccountSchema = z.object({
   type: z.literal('Brokerage'),
   name: z.string().min(1),
   balance: nonNegativeDecimalString,
-  holdings: z.array(HoldingSchema),
+  holdings: z.array(HoldingSchema).default([]),
 });
 
 export const FixedDepositAccountSchema = z.object({
@@ -71,7 +71,7 @@ export const ReturnAssumptionsSchema = z.object({
 export const ProjectionSettingsSchema = z.object({
   monthlyContribution: nonNegativeDecimalString,
   fiTarget: nonNegativeDecimalString,
-  allocations: z.record(z.string(), z.number().int().min(0).max(100)),
+  allocations: z.record(z.string(), z.number().int().min(0).max(100)).default({}),
 });
 
 export const PortfolioSnapshotSchema = z.object({

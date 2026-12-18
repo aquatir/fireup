@@ -1,7 +1,6 @@
 package com.fireup.api
 
 import com.fireup.IntegrationTestBase
-import com.fireup.config.AppEnv
 import com.fireup.domain.Currency
 import com.fireup.domain.market.DailyPricePoint
 import com.fireup.domain.market.PriceProvider
@@ -11,11 +10,9 @@ import org.junit.jupiter.api.Test
 import java.math.BigDecimal
 import java.time.LocalDate
 
-class PriceApiProdIntegrationTest : IntegrationTestBase() {
-    override val appEnv: AppEnv = AppEnv.PROD
-
+class PriceApiIntegrationTest : IntegrationTestBase() {
     @Test
-    fun `price and ticker read APIs are available in PROD mode`() {
+    fun `price and ticker read APIs are available`() {
         val repository = StockPriceRepository(app.database.jdbi)
         repository.seedTickers(listOf("VOO", "VTI"))
         repository.upsertPrices(

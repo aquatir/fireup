@@ -1,9 +1,11 @@
 package com.fireup
 
+import com.fasterxml.jackson.annotation.JsonInclude
 import com.fasterxml.jackson.databind.SerializationFeature
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.fireup.api.ApiRoutes
+import com.fireup.application.StockPriceQueryService
 import com.fireup.application.StockPriceSyncService
 import com.fireup.application.UserDocumentService
 import com.fireup.config.AppConfig
@@ -41,6 +43,7 @@ class App private constructor(
             val objectMapper = jacksonObjectMapper()
                 .registerModule(JavaTimeModule())
                 .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
+                .setDefaultPropertyInclusion(JsonInclude.Include.NON_NULL)
 
             val repository = UserDocumentRepository(database.jdbi)
             val userDocumentService = UserDocumentService(repository, objectMapper)
@@ -68,7 +71,8 @@ class App private constructor(
                 null
             }
 
-            val routes = ApiRoutes(userDocumentService, stockPriceRepository)
+            val stockPriceQueryService = StockPriceQueryService(stockPriceRepository)
+            val routes = ApiRoutes(userDocumentService, stockPriceQueryService)
 
             val javalin = Javalin.create { javalinConfig ->
                 javalinConfig.concurrency.useVirtualThreads = true

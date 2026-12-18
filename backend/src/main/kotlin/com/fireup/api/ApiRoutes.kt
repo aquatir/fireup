@@ -1,11 +1,11 @@
 package com.fireup.api
 
+import com.fireup.application.StockPriceQueryService
 import com.fireup.application.UserDocumentService
 import com.fireup.domain.Currency
 import com.fireup.domain.doc.UserDocument
 import com.fireup.domain.market.DailyPricePoint
 import com.fireup.domain.market.PriceProvider
-import com.fireup.persistence.StockPriceRepository
 import io.javalin.config.RoutesConfig
 import java.math.BigDecimal
 import java.time.Instant
@@ -58,7 +58,7 @@ private data class ErrorResponse(val error: String)
 
 class ApiRoutes(
     private val userDocumentService: UserDocumentService,
-    private val stockPriceRepository: StockPriceRepository,
+    private val stockPriceQueryService: StockPriceQueryService,
 ) {
     fun register(routes: RoutesConfig) {
         routes.get("/api/user-documents") { ctx ->
@@ -79,7 +79,7 @@ class ApiRoutes(
 
     private fun registerPriceRoutes(routes: RoutesConfig) {
         routes.get("/api/tickers") { ctx ->
-            val tickers = stockPriceRepository.findActiveTickers().map {
+            val tickers = stockPriceQueryService.listActiveTickers().map {
                 TrackedTickerResponse(ticker = it.ticker, currency = it.currency)
             }
             ctx.json(TrackedTickersListResponse(tickers))
@@ -87,7 +87,7 @@ class ApiRoutes(
 
         routes.get("/api/prices/{ticker}/latest") { ctx ->
             val ticker = ctx.pathParam("ticker").uppercase()
-            val latest = stockPriceRepository.findLatestPrice(ticker)
+            val latest = stockPriceQueryService.getLatestPrice(ticker)
             if (latest == null) {
                 ctx.status(404)
                 ctx.json(ErrorResponse("No prices found for ticker $ticker"))
@@ -105,7 +105,7 @@ class ApiRoutes(
                 ctx.json(ErrorResponse("Invalid date: ${e.parsedString}"))
                 return@get
             }
-            val price = stockPriceRepository.findPriceOnOrBefore(ticker, date)
+            val price = stockPriceQueryService.getPriceOnOrBefore(ticker, date)
             if (price == null) {
                 ctx.status(404)
                 ctx.json(ErrorResponse("No price found for ticker $ticker on or before $date"))
@@ -136,7 +136,7 @@ class ApiRoutes(
                 return@get
             }
 
-            val prices = stockPriceRepository.findPrices(ticker, from, to)
+            val prices = stockPriceQueryService.getPrices(ticker, from, to)
             ctx.json(
                 StockPriceSeriesResponse(
                     ticker = ticker,

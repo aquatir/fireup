@@ -66,24 +66,3 @@ export async function fetchPriceOnDate(
   const payload: unknown = await response.json();
   return StockPriceResponseSchema.parse(payload);
 }
-
-export async function fetchLatestPrice(
-  ticker: string,
-  signal?: AbortSignal,
-): Promise<StockPriceResponse | null> {
-  const response = await fetch(`/api/prices/${encodeURIComponent(ticker)}/latest`, {
-    method: 'GET',
-    headers: { Accept: 'application/json' },
-    signal,
-  });
-
-  if (response.status === 404) {
-    return null;
-  }
-  if (!response.ok) {
-    throw new Error(`Failed to fetch latest price for ${ticker} (HTTP ${response.status})`);
-  }
-
-  const payload: unknown = await response.json();
-  return StockPriceResponseSchema.parse(payload);
-}

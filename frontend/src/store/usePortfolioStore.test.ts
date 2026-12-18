@@ -156,6 +156,27 @@ describe('usePortfolioStore', () => {
     expect(loadDocumentFromStorage().projectionSettings).toEqual(settings);
   });
 
+  it('does not rewrite state or storage when projection settings are unchanged', () => {
+    usePortfolioStore.setState({ document: storedDocument });
+    const settings = {
+      monthlyContribution: '2500.00',
+      fiTarget: '1500000.00',
+      allocations: { cash: 100 },
+    };
+    usePortfolioStore.getState().updateProjectionSettings(settings);
+    const documentAfterFirstUpdate = usePortfolioStore.getState().document;
+    const setItemSpy = vi.spyOn(localStorage, 'setItem');
+
+    usePortfolioStore.getState().updateProjectionSettings({
+      monthlyContribution: '2500.00',
+      fiTarget: '1500000.00',
+      allocations: { cash: 100 },
+    });
+
+    expect(usePortfolioStore.getState().document).toBe(documentAfterFirstUpdate);
+    expect(setItemSpy).not.toHaveBeenCalled();
+  });
+
   it('deletes snapshots, including the last remaining one', () => {
     usePortfolioStore.setState({ document: storedDocument });
     usePortfolioStore.getState().deleteSnapshot('2026-12-15');

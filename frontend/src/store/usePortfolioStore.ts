@@ -52,6 +52,27 @@ function sortSnapshots(snapshots: PortfolioSnapshot[]): PortfolioSnapshot[] {
   return [...snapshots].sort((a, b) => a.date.localeCompare(b.date));
 }
 
+function areProjectionSettingsEqual(
+  left: ProjectionSettings | null | undefined,
+  right: ProjectionSettings,
+): boolean {
+  if (!left) {
+    return false;
+  }
+  if (
+    left.monthlyContribution !== right.monthlyContribution ||
+    left.fiTarget !== right.fiTarget
+  ) {
+    return false;
+  }
+  const leftKeys = Object.keys(left.allocations);
+  const rightKeys = Object.keys(right.allocations);
+  if (leftKeys.length !== rightKeys.length) {
+    return false;
+  }
+  return leftKeys.every((key) => left.allocations[key] === right.allocations[key]);
+}
+
 export interface PortfolioState {
   document: UserDocument;
   upsertSnapshot: (snapshot: PortfolioSnapshot, previousDate?: string | null) => void;
@@ -87,6 +108,9 @@ export const usePortfolioStore = create<PortfolioState>((set) => ({
     }),
   updateProjectionSettings: (settings) =>
     set((state) => {
+      if (areProjectionSettingsEqual(state.document.projectionSettings, settings)) {
+        return state;
+      }
       const nextDocument: UserDocument = { ...state.document, projectionSettings: settings };
       saveDocumentToStorage(nextDocument);
       return { document: nextDocument };

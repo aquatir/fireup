@@ -7,7 +7,14 @@ import type {
 } from 'echarts/components';
 import type { Currency, PortfolioSnapshot } from '../api/userDocumentSchema';
 import { aggregateSnapshot } from '../domain/projection';
-import { formatMoney } from '../utils/format';
+import { escapeHtml, formatMoney } from '../utils/format';
+import {
+  BROKERAGE_COLOR,
+  CASH_COLOR,
+  CUSTOM_COLOR,
+  FIXED_DEPOSIT_COLOR,
+  TOTAL_COLOR,
+} from './chartPalette';
 
 export type NetWorthHistoryChartOption = ComposeOption<
   | LineSeriesOption
@@ -15,12 +22,6 @@ export type NetWorthHistoryChartOption = ComposeOption<
   | LegendComponentOption
   | TooltipComponentOption
 >;
-
-const TOTAL_COLOR = '#12b886';
-const BROKERAGE_COLOR = '#228be6';
-const FIXED_DEPOSIT_COLOR = '#fd7e14';
-const CASH_COLOR = '#868e96';
-const CUSTOM_COLOR = '#7950f2';
 
 export const HISTORY_SERIES_NAMES = {
   total: 'Total Net Worth',
@@ -161,7 +162,7 @@ export function buildNetWorthHistoryChartOption(
               : typeof item.value === 'number'
                 ? item.value
                 : 0;
-            return `${item.marker ?? ''} ${item.seriesName}: <b>${formatMoney(value, currency)}</b>`;
+            return `${item.marker ?? ''} ${escapeHtml(item.seriesName ?? '')}: <b>${formatMoney(value, currency)}</b>`;
           })
           .join('<br/>');
         return `${dateLabel}<br/>${rows}`;

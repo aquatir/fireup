@@ -2,17 +2,6 @@ package com.fireup.config
 
 import java.util.Properties
 
-enum class AppEnv {
-    DEV,
-    PROD;
-
-    companion object {
-        fun parse(value: String): AppEnv =
-            entries.firstOrNull { it.name.equals(value.trim(), ignoreCase = true) }
-                ?: throw IllegalArgumentException("Invalid app.env / APP_ENV value: '$value'. Expected DEV or PROD.")
-    }
-}
-
 data class PriceSyncConfig(
     val enabled: Boolean = true,
     val intervalHours: Long = 1L,
@@ -30,7 +19,6 @@ data class AppConfig(
     val dbUrl: String,
     val dbUser: String,
     val dbPassword: String,
-    val env: AppEnv = AppEnv.DEV,
     val priceSync: PriceSyncConfig = PriceSyncConfig(),
 ) {
     companion object {
@@ -39,7 +27,6 @@ data class AppConfig(
             propertiesResource: String = "application.properties",
         ): AppConfig {
             val props = loadProperties(propertiesResource)
-            val envStr = env["APP_ENV"] ?: props.getProperty("app.env", "DEV")
             val tickersStr = env["TRACKED_TICKERS"]
                 ?: props.getProperty("price.sync.tickers", PriceSyncConfig.DEFAULT_TICKERS.joinToString(","))
             return AppConfig(
@@ -47,7 +34,6 @@ data class AppConfig(
                 dbUrl = env["DB_URL"] ?: "jdbc:postgresql://localhost:5432/fireup",
                 dbUser = env["DB_USER"] ?: "fireup",
                 dbPassword = env["DB_PASSWORD"] ?: "fireup",
-                env = AppEnv.parse(envStr),
                 priceSync = PriceSyncConfig(
                     enabled = (env["PRICE_SYNC_ENABLED"] ?: props.getProperty("price.sync.enabled", "true"))
                         .toBooleanStrict(),

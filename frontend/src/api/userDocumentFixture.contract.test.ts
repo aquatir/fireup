@@ -44,6 +44,36 @@ describe('sample-user-document fixture contract', () => {
     expect(() => UserDocumentSchema.parse(invalid)).toThrow();
   });
 
+  it('accepts explicit null optional fields from the backend contract', () => {
+    const document = UserDocumentSchema.parse({
+      schemaVersion: 1,
+      currency: 'USD',
+      assumptions: {
+        brokerageAnnualReturn: '0.07',
+        fixedDepositAnnualReturn: '0.0475',
+        cashAnnualReturn: '0.01',
+      },
+      snapshots: [
+        {
+          date: '2026-12-15',
+          accounts: [
+            {
+              type: 'FixedDeposit',
+              name: 'CD',
+              principal: '1000.00',
+              annualRate: '0.04',
+              maturityDate: null,
+            },
+            { type: 'Cash', name: 'Cash', balance: '500.00', annualRate: null },
+          ],
+        },
+      ],
+      projectionSettings: null,
+    });
+
+    expect(document.projectionSettings).toBeNull();
+  });
+
   it('accepts Custom accounts, undated FixedDeposits, and Cash yields', () => {
     const document = UserDocumentSchema.parse({
       schemaVersion: 1,

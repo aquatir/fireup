@@ -66,7 +66,7 @@ class StockPriceSyncServiceIntegrationTest : IntegrationTestBase() {
     }
 
     @Test
-    fun `sync saves Yahoo prices, falls back to Stooq, serves DEV read API, and skips on second run`() {
+    fun `sync saves Yahoo prices, falls back to Stooq, serves read API, and skips on second run`() {
         val latestAvailableDate = LocalDate.now(ZoneOffset.UTC).minusDays(1)
         val previousDay = latestAvailableDate.minusDays(1)
 

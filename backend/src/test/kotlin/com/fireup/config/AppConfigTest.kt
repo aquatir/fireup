@@ -1,7 +1,6 @@
 package com.fireup.config
 
 import org.assertj.core.api.Assertions.assertThat
-import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 
 class AppConfigTest {
@@ -13,7 +12,6 @@ class AppConfigTest {
         assertThat(config.dbUrl).isEqualTo("jdbc:postgresql://localhost:5432/fireup")
         assertThat(config.dbUser).isEqualTo("fireup")
         assertThat(config.dbPassword).isEqualTo("fireup")
-        assertThat(config.env).isEqualTo(AppEnv.DEV)
         assertThat(config.priceSync.enabled).isTrue()
         assertThat(config.priceSync.intervalHours).isEqualTo(1L)
         assertThat(config.priceSync.trackedTickers)
@@ -50,7 +48,6 @@ class AppConfigTest {
     fun `fromEnv reads price sync and provider overrides from env`() {
         val config = AppConfig.fromEnv(
             mapOf(
-                "APP_ENV" to "prod",
                 "PRICE_SYNC_ENABLED" to "false",
                 "PRICE_SYNC_INTERVAL_HOURS" to "6",
                 "TRACKED_TICKERS" to " voo, aapl ,voo ",
@@ -59,26 +56,10 @@ class AppConfigTest {
             ),
         )
 
-        assertThat(config.env).isEqualTo(AppEnv.PROD)
         assertThat(config.priceSync.enabled).isFalse()
         assertThat(config.priceSync.intervalHours).isEqualTo(6L)
         assertThat(config.priceSync.trackedTickers).containsExactly("VOO", "AAPL")
         assertThat(config.priceSync.yahooBaseUrl).isEqualTo("http://localhost:1234")
         assertThat(config.priceSync.stooqBaseUrl).isEqualTo("http://localhost:5678")
-    }
-
-    @Test
-    fun `fromEnv throws on invalid APP_ENV`() {
-        assertThatThrownBy { AppConfig.fromEnv(mapOf("APP_ENV" to "STAGING")) }
-            .isInstanceOf(IllegalArgumentException::class.java)
-            .hasMessageContaining("STAGING")
-    }
-
-    @Test
-    fun `AppEnv parse accepts case-insensitive values and rejects unknown values`() {
-        assertThat(AppEnv.parse("dev")).isEqualTo(AppEnv.DEV)
-        assertThat(AppEnv.parse(" PROD ")).isEqualTo(AppEnv.PROD)
-        assertThatThrownBy { AppEnv.parse("unknown") }
-            .isInstanceOf(IllegalArgumentException::class.java)
     }
 }

@@ -38,14 +38,14 @@ export const FixedDepositAccountSchema = z.object({
   name: z.string().min(1),
   principal: nonNegativeDecimalString,
   annualRate: rateString,
-  maturityDate: isoDateString.optional(),
+  maturityDate: isoDateString.nullish(),
 });
 
 export const CashAccountSchema = z.object({
   type: z.literal('Cash'),
   name: z.string().min(1),
   balance: nonNegativeDecimalString,
-  annualRate: rateString.optional(),
+  annualRate: rateString.nullish(),
 });
 
 export const CustomAccountSchema = z.object({
@@ -84,7 +84,7 @@ export const UserDocumentSchema = z.object({
   currency: CurrencySchema,
   assumptions: ReturnAssumptionsSchema,
   snapshots: z.array(PortfolioSnapshotSchema),
-  projectionSettings: ProjectionSettingsSchema.optional(),
+  projectionSettings: ProjectionSettingsSchema.nullish(),
 });
 
 export type Holding = z.infer<typeof HoldingSchema>;

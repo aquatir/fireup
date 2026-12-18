@@ -5,12 +5,11 @@ import com.fireup.domain.market.DailyPricePoint
 import com.fireup.domain.market.PriceProvider
 import com.fireup.domain.market.TrackedTicker
 import org.jdbi.v3.core.Jdbi
-import java.sql.Date
 import java.sql.ResultSet
-import java.sql.Timestamp
 import java.time.Instant
 import java.time.LocalDate
 import java.time.OffsetDateTime
+import java.time.ZoneOffset
 
 class StockPriceRepository(private val jdbi: Jdbi) {
     fun seedTickers(tickers: List<String>) {
@@ -84,7 +83,7 @@ class StockPriceRepository(private val jdbi: Jdbi) {
             for (price in prices) {
                 batch
                     .bind("ticker", price.ticker)
-                    .bind("priceDate", Date.valueOf(price.priceDate))
+                    .bind("priceDate", price.priceDate)
                     .bind("closePrice", price.closePrice)
                     .bind("currency", price.currency.name)
                     .bind("provider", price.provider.value)
@@ -99,7 +98,7 @@ class StockPriceRepository(private val jdbi: Jdbi) {
             handle.createUpdate(
                 "UPDATE tracked_tickers SET history_backfilled_at = :at WHERE ticker = :ticker",
             )
-                .bind("at", Timestamp.from(at))
+                .bind("at", at.atOffset(ZoneOffset.UTC))
                 .bind("ticker", ticker)
                 .execute()
         }
@@ -117,8 +116,8 @@ class StockPriceRepository(private val jdbi: Jdbi) {
                 append(" ORDER BY price_date ASC")
             }
             val query = handle.createQuery(sql).bind("ticker", ticker)
-            if (from != null) query.bind("fromDate", Date.valueOf(from))
-            if (to != null) query.bind("toDate", Date.valueOf(to))
+            if (from != null) query.bind("fromDate", from)
+            if (to != null) query.bind("toDate", to)
             query.map { rs, _ -> mapDailyPricePoint(rs) }.list()
         }
 
@@ -134,7 +133,7 @@ class StockPriceRepository(private val jdbi: Jdbi) {
                 """.trimIndent(),
             )
                 .bind("ticker", ticker)
-                .bind("date", Date.valueOf(date))
+                .bind("date", date)
                 .map { rs, _ -> mapDailyPricePoint(rs) }
                 .findOne()
                 .orElse(null)

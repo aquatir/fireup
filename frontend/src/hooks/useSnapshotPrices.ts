@@ -5,7 +5,7 @@ import {
   type StockPriceResponse,
   type TrackedTicker,
 } from '../api/pricesApi';
-import { ISO_DATE_PATTERN } from '../api/userDocumentSchema';
+import { isValidIsoDate } from '../api/userDocumentSchema';
 import type { HoldingRow } from '../domain/snapshotDraft';
 
 export interface SnapshotPricesState {
@@ -38,6 +38,15 @@ export function useSnapshotPrices(
     setRetryGeneration((gen) => gen + 1);
   }, []);
 
+  // Clear stale price errors and in-flight markers when the modal closes.
+  useEffect(() => {
+    if (opened) {
+      return;
+    }
+    inFlightRef.current = new Map();
+    setPriceErrors((prev) => (Object.keys(prev).length === 0 ? prev : {}));
+  }, [opened]);
+
   // Load the tracked ticker catalog for the searchable dropdown.
   useEffect(() => {
     if (!opened) {
@@ -64,7 +73,7 @@ export function useSnapshotPrices(
 
   // Fetch prices on or before the snapshot date for every selected ticker.
   useEffect(() => {
-    if (!opened || !ISO_DATE_PATTERN.test(date)) {
+    if (!opened || !isValidIsoDate(date)) {
       return;
     }
     const controller = new AbortController();

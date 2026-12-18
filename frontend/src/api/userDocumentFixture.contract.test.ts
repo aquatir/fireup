@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import sampleDocumentJson from '../../../fixtures/sample-user-document.json';
-import { UserDocumentSchema } from './userDocumentSchema';
+import { UserDocumentSchema, isValidIsoDate } from './userDocumentSchema';
 
 describe('sample-user-document fixture contract', () => {
   it('validates against the current frontend document schema', () => {
@@ -112,6 +112,41 @@ describe('sample-user-document fixture contract', () => {
 
     const accounts = document.snapshots[0]?.accounts ?? [];
     expect(accounts.map((a) => a.type)).toEqual(['FixedDeposit', 'Cash', 'Custom']);
+  });
+
+  it('rejects impossible calendar dates and accepts leap days', () => {
+    expect(isValidIsoDate('2026-02-31')).toBe(false);
+    expect(isValidIsoDate('2024-02-29')).toBe(true);
+    expect(isValidIsoDate('0099-01-01')).toBe(true);
+
+    const baseDocument = {
+      schemaVersion: 1,
+      currency: 'USD',
+      assumptions: {
+        brokerageAnnualReturn: '0.07',
+        fixedDepositAnnualReturn: '0.0475',
+        cashAnnualReturn: '0.01',
+      },
+      snapshots: [
+        {
+          date: '2026-02-31',
+          accounts: [{ type: 'Cash', name: 'Cash', balance: '1000.00' }],
+        },
+      ],
+    };
+
+    expect(() => UserDocumentSchema.parse(baseDocument)).toThrow();
+
+    const leapDocument = UserDocumentSchema.parse({
+      ...baseDocument,
+      snapshots: [
+        {
+          date: '2024-02-29',
+          accounts: [{ type: 'Cash', name: 'Cash', balance: '1000.00' }],
+        },
+      ],
+    });
+    expect(leapDocument.snapshots[0]?.date).toBe('2024-02-29');
   });
 
   it('fills defaults for omitted holdings and allocations', () => {

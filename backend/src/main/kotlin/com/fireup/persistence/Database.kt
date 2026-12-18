@@ -24,15 +24,22 @@ class Database(
                 maximumPoolSize = 10
             }
             val dataSource = HikariDataSource(hikariConfig)
+            try {
+                Flyway.configure()
+                    .dataSource(dataSource)
+                    .locations("classpath:db/migration")
+                    .load()
+                    .migrate()
 
-            Flyway.configure()
-                .dataSource(dataSource)
-                .locations("classpath:db/migration")
-                .load()
-                .migrate()
-
-            val jdbi = Jdbi.create(dataSource).installPlugin(KotlinPlugin())
-            return Database(dataSource, jdbi)
+                val jdbi = Jdbi.create(dataSource).installPlugin(KotlinPlugin())
+                return Database(dataSource, jdbi)
+            } catch (e: Throwable) {
+                try {
+                    dataSource.close()
+                } catch (_: Throwable) {
+                }
+                throw e
+            }
         }
     }
 }

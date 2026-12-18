@@ -41,53 +41,69 @@ class App private constructor(
     companion object {
         fun start(config: AppConfig, clock: Clock = Clock.systemUTC()): App {
             val database = Database.connectAndMigrate(config)
+            var scheduler: StockPriceScheduler? = null
+            var javalin: Javalin? = null
+            try {
+                val objectMapper = jacksonObjectMapper()
+                    .registerModule(JavaTimeModule())
+                    .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
+                    .setDefaultPropertyInclusion(JsonInclude.Include.NON_NULL)
+                    .apply {
+                        configOverride(BigDecimal::class.java).format =
+                            JsonFormat.Value.forShape(JsonFormat.Shape.STRING)
+                    }
 
-            val objectMapper = jacksonObjectMapper()
-                .registerModule(JavaTimeModule())
-                .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .setDefaultPropertyInclusion(JsonInclude.Include.NON_NULL)
-                .apply {
-                    configOverride(BigDecimal::class.java).format =
-                        JsonFormat.Value.forShape(JsonFormat.Shape.STRING)
+                val repository = UserDocumentRepository(database.jdbi)
+                val userDocumentService = UserDocumentService(repository, objectMapper)
+
+                val stockPriceRepository = StockPriceRepository(database.jdbi)
+                val httpClient = HttpClient.newBuilder()
+                    .connectTimeout(Duration.ofSeconds(10))
+                    .build()
+                val yahooProvider = YahooFinancePriceProvider(config.priceSync.yahooBaseUrl, httpClient, objectMapper)
+                val stooqProvider = StooqPriceProvider(config.priceSync.stooqBaseUrl, httpClient)
+                val priceProvider = FallbackStockPriceProvider(listOf(yahooProvider, stooqProvider))
+                val stockPriceSyncService = StockPriceSyncService(
+                    stockPriceRepository = stockPriceRepository,
+                    stockPriceProvider = priceProvider,
+                    clock = clock,
+                )
+
+                val stockPriceQueryService = StockPriceQueryService(stockPriceRepository)
+                val routes = ApiRoutes(userDocumentService, stockPriceQueryService)
+
+                val startedJavalin = Javalin.create { javalinConfig ->
+                    javalinConfig.concurrency.useVirtualThreads = true
+                    javalinConfig.jsonMapper(JavalinJackson(objectMapper))
+                    routes.register(javalinConfig.routes)
+                }
+                startedJavalin.start(config.port)
+                javalin = startedJavalin
+
+                if (config.priceSync.enabled) {
+                    scheduler = StockPriceScheduler(
+                        syncService = stockPriceSyncService,
+                        seedTickers = config.priceSync.trackedTickers,
+                        intervalHours = config.priceSync.intervalHours,
+                    ).also { it.start() }
                 }
 
-            val repository = UserDocumentRepository(database.jdbi)
-            val userDocumentService = UserDocumentService(repository, objectMapper)
-
-            val stockPriceRepository = StockPriceRepository(database.jdbi)
-            val httpClient = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(10))
-                .build()
-            val yahooProvider = YahooFinancePriceProvider(config.priceSync.yahooBaseUrl, httpClient, objectMapper)
-            val stooqProvider = StooqPriceProvider(config.priceSync.stooqBaseUrl, httpClient)
-            val priceProvider = FallbackStockPriceProvider(listOf(yahooProvider, stooqProvider))
-            val stockPriceSyncService = StockPriceSyncService(
-                stockPriceRepository = stockPriceRepository,
-                stockPriceProvider = priceProvider,
-                clock = clock,
-            )
-
-            val scheduler = if (config.priceSync.enabled) {
-                StockPriceScheduler(
-                    syncService = stockPriceSyncService,
-                    seedTickers = config.priceSync.trackedTickers,
-                    intervalHours = config.priceSync.intervalHours,
-                ).also { it.start() }
-            } else {
-                null
+                return App(startedJavalin, database, stockPriceSyncService, scheduler)
+            } catch (e: Throwable) {
+                try {
+                    scheduler?.close()
+                } catch (_: Throwable) {
+                }
+                try {
+                    javalin?.stop()
+                } catch (_: Throwable) {
+                }
+                try {
+                    database.close()
+                } catch (_: Throwable) {
+                }
+                throw e
             }
-
-            val stockPriceQueryService = StockPriceQueryService(stockPriceRepository)
-            val routes = ApiRoutes(userDocumentService, stockPriceQueryService)
-
-            val javalin = Javalin.create { javalinConfig ->
-                javalinConfig.concurrency.useVirtualThreads = true
-                javalinConfig.jsonMapper(JavalinJackson(objectMapper))
-                routes.register(javalinConfig.routes)
-            }
-            javalin.start(config.port)
-
-            return App(javalin, database, stockPriceSyncService, scheduler)
         }
     }
 }

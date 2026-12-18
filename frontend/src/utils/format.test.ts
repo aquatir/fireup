@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { escapeHtml, formatCompactMoney, formatMoney, formatRatePercent } from './format';
+import {
+  escapeHtml,
+  formatCompactMoney,
+  formatMoney,
+  formatRatePercent,
+  localTodayIsoDate,
+} from './format';
 
 describe('formatMoney', () => {
   it('formats numeric and decimal-string amounts with two decimals', () => {
@@ -20,6 +26,13 @@ describe('formatRatePercent', () => {
     expect(formatRatePercent('0.07')).toBe('7%');
     expect(formatRatePercent('0.0475')).toBe('4.75%');
     expect(formatRatePercent('0.01')).toBe('1%');
+  });
+});
+
+describe('localTodayIsoDate', () => {
+  it('formats the local calendar date with zero padding', () => {
+    expect(localTodayIsoDate(new Date(2026, 0, 5))).toBe('2026-01-05');
+    expect(localTodayIsoDate(new Date(2026, 11, 18))).toBe('2026-12-18');
   });
 });
 

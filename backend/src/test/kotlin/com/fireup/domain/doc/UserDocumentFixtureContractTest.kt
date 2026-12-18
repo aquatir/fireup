@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
 import java.nio.file.Files
@@ -233,6 +234,52 @@ class UserDocumentFixtureContractTest {
         assertThat(tree.path("assumptions").path("cashAnnualReturn").isTextual).isTrue()
         assertThat(settings.path("monthlyContribution").isTextual).isTrue()
         assertThat(settings.path("fiTarget").isTextual).isTrue()
+    }
+
+    @Test
+    fun `domain invariants reject invalid values matching the frontend schema`() {
+        assertThatThrownBy { Holding(ticker = " ", shares = BigDecimal.ONE) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+        assertThatThrownBy { Holding(ticker = "VOO", shares = BigDecimal("-1")) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+        assertThatThrownBy { Brokerage(name = "", balance = BigDecimal.ZERO) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+        assertThatThrownBy { Brokerage(name = "Brokerage", balance = BigDecimal("-0.01")) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+        assertThatThrownBy {
+            FixedDeposit(name = "CD", principal = BigDecimal.ZERO, annualRate = BigDecimal("1.1"))
+        }.isInstanceOf(IllegalArgumentException::class.java)
+        assertThatThrownBy { Cash(name = "Cash", balance = BigDecimal.ZERO, annualRate = BigDecimal("-1.1")) }
+            .isInstanceOf(IllegalArgumentException::class.java)
+        assertThatThrownBy {
+            Custom(name = "Custom", balance = BigDecimal.ZERO, annualRate = BigDecimal("-1.1"))
+        }.isInstanceOf(IllegalArgumentException::class.java)
+        assertThatThrownBy {
+            ReturnAssumptions(
+                brokerageAnnualReturn = BigDecimal("1.1"),
+                fixedDepositAnnualReturn = BigDecimal("0.04"),
+                cashAnnualReturn = BigDecimal("0.01"),
+            )
+        }.isInstanceOf(IllegalArgumentException::class.java)
+        assertThatThrownBy {
+            ProjectionSettings(
+                monthlyContribution = BigDecimal.ZERO,
+                fiTarget = BigDecimal.ZERO,
+                allocations = mapOf("cash" to 101),
+            )
+        }.isInstanceOf(IllegalArgumentException::class.java)
+        assertThatThrownBy {
+            UserDocument(
+                schemaVersion = 0,
+                currency = Currency.USD,
+                assumptions = ReturnAssumptions(
+                    brokerageAnnualReturn = BigDecimal("0.07"),
+                    fixedDepositAnnualReturn = BigDecimal("0.04"),
+                    cashAnnualReturn = BigDecimal("0.01"),
+                ),
+                snapshots = emptyList(),
+            )
+        }.isInstanceOf(IllegalArgumentException::class.java)
     }
 
     private fun fixtureJson(): String = Files.readString(fixturePath)

@@ -6,6 +6,7 @@ import com.fireup.domain.Currency
 import com.fireup.domain.doc.UserDocument
 import com.fireup.domain.market.DailyPricePoint
 import com.fireup.domain.market.PriceProvider
+import com.fireup.domain.market.normalizeTicker
 import io.javalin.config.RoutesConfig
 import java.math.BigDecimal
 import java.time.Instant
@@ -152,8 +153,6 @@ class ApiRoutes(
             )
         }
     }
-
-    private fun normalizeTicker(raw: String): String = raw.trim().uppercase()
 
     private fun parseDateParam(value: String?): LocalDate? =
         if (value.isNullOrBlank()) null else LocalDate.parse(value)

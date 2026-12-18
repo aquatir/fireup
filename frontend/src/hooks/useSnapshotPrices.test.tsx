@@ -42,6 +42,30 @@ describe('useSnapshotPrices', () => {
     vi.clearAllMocks();
   });
 
+  it('fetches each holding price once when the modal opens', async () => {
+    const price = {
+      ticker: 'VOO',
+      priceDate: '2026-12-17',
+      closePrice: 500,
+      currency: 'USD' as const,
+      provider: 'yahoo' as const,
+    };
+    vi.mocked(fetchPriceOnDate).mockResolvedValue(price);
+
+    await act(async () => {
+      root.render(<Harness opened />);
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(fetchPriceOnDate).toHaveBeenCalledTimes(1);
+    expect(latest?.priceCache['VOO:2026-12-18']).toEqual(price);
+  });
+
   it('retries price fetches after resetErrors clears a previous failure', async () => {
     const price = {
       ticker: 'VOO',

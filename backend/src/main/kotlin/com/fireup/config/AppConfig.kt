@@ -31,6 +31,13 @@ data class AppConfig(
             propertiesResource: String = "application.properties",
         ): AppConfig {
             val props = loadProperties(propertiesResource)
+            val rawPort = env["PORT"]
+            val port = if (rawPort == null) {
+                8080
+            } else {
+                rawPort.toIntOrNull()?.takeIf { it in 0..65535 }
+                    ?: throw IllegalArgumentException("Invalid PORT value: '$rawPort'")
+            }
             val tickersStr = env["TRACKED_TICKERS"]
                 ?: props.getProperty("price.sync.tickers", PriceSyncConfig.DEFAULT_TICKERS.joinToString(","))
             val rawEnabled = env["PRICE_SYNC_ENABLED"] ?: props.getProperty("price.sync.enabled", "true")
@@ -41,7 +48,7 @@ data class AppConfig(
             val intervalHours = rawInterval.toLongOrNull()
                 ?: throw IllegalArgumentException("Invalid PRICE_SYNC_INTERVAL_HOURS value: '$rawInterval'")
             return AppConfig(
-                port = env["PORT"]?.toIntOrNull() ?: 8080,
+                port = port,
                 dbUrl = env["DB_URL"] ?: "jdbc:postgresql://localhost:5432/fireup",
                 dbUser = env["DB_USER"] ?: "fireup",
                 dbPassword = env["DB_PASSWORD"] ?: "fireup",

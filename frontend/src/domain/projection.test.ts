@@ -350,6 +350,46 @@ describe('projectNetWorth', () => {
     expect(firstProjected?.cash).toBeGreaterThan(1000);
   });
 
+  it('clamps leap-day snapshot dates when projecting annual points', () => {
+    const leapDocument = UserDocumentSchema.parse({
+      schemaVersion: 1,
+      currency: 'USD',
+      assumptions: document.assumptions,
+      snapshots: [
+        {
+          date: '2024-02-29',
+          accounts: [{ type: 'Cash', name: 'Cash', balance: '1000.00' }],
+        },
+      ],
+    });
+
+    const projection = projectNetWorth(leapDocument, { years: 1 });
+
+    expect(projection.points[1]?.date).toBe('2025-02-28');
+  });
+
+  it('handles a -100% annual return without producing NaN', () => {
+    const totalLossDocument = UserDocumentSchema.parse({
+      schemaVersion: 1,
+      currency: 'USD',
+      assumptions: document.assumptions,
+      snapshots: [
+        {
+          date: '2026-12-15',
+          accounts: [
+            { type: 'Cash', name: 'Cash', balance: '1000.00', annualRate: '-1' },
+          ],
+        },
+      ],
+    });
+
+    const projection = projectNetWorth(totalLossDocument, { years: 1 });
+    const projected = projection.points[1];
+
+    expect(Number.isFinite(projected?.cash)).toBe(true);
+    expect(projected?.cash).toBe(0);
+  });
+
   it('rejects negative direct monthly contributions', () => {
     expect(() =>
       projectNetWorth(document, {

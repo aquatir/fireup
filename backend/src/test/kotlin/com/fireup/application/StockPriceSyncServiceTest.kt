@@ -117,6 +117,21 @@ class StockPriceSyncServiceTest {
     }
 
     @Test
+    fun `skips incremental sync when the window contains only weekend days`() {
+        given(repository.findActiveTickers()).willReturn(
+            listOf(tracked("VOO", Instant.parse("2026-12-18T12:00:00Z"))),
+        )
+        given(repository.findLatestPriceDate("VOO")).willReturn(LocalDate.parse("2026-12-18"))
+        val service = StockPriceSyncService(repository, provider, clock("2026-12-21"), delayBetweenTickersMs = 0)
+
+        service.syncAll(listOf("VOO"))
+
+        verify(repository).findLatestPriceDate("VOO")
+        verifyNoInteractions(provider)
+        verify(repository, never()).upsertPrices(anyList())
+    }
+
+    @Test
     fun `empty provider response does not mark ticker as backfilled`() {
         val latestAvailableDate = LocalDate.parse("2026-12-16")
         given(repository.findActiveTickers()).willReturn(listOf(tracked("VOO")))

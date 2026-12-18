@@ -53,6 +53,13 @@ describe('buildNetWorthHistoryChartOption', () => {
     expect(total?.data).toEqual([5000, 7000]);
   });
 
+  it('formats y-axis ticks compactly', () => {
+    const option = buildNetWorthHistoryChartOption([singleSnapshot], 'USD');
+    const yAxis = option.yAxis as { axisLabel: { formatter: (value: number) => string } };
+
+    expect(yAxis.axisLabel.formatter(1_500_000)).toBe('$1.5M');
+  });
+
   it('draws named custom accounts as separate series', () => {
     const snapshots: PortfolioSnapshot[] = [
       {

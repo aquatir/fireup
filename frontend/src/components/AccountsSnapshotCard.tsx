@@ -42,6 +42,7 @@ export function AccountsSnapshotCard({
           {!isEmpty && (
             <Select
               aria-label="Snapshot date"
+              allowDeselect={false}
               data={snapshots.map((snapshot) => ({
                 value: snapshot.date,
                 label: snapshot.date,

@@ -7,9 +7,28 @@ export const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const NON_NEGATIVE_DECIMAL_PATTERN = /^\d+(\.\d+)?$/;
 const SIGNED_DECIMAL_PATTERN = /^-?\d+(\.\d+)?$/;
 
+export function isValidIsoDate(value: string): boolean {
+  if (!ISO_DATE_PATTERN.test(value)) {
+    return false;
+  }
+  const [year, month, day] = value.split('-').map(Number);
+  if (year === undefined || month === undefined || day === undefined) {
+    return false;
+  }
+  const date = new Date(0);
+  date.setUTCHours(0, 0, 0, 0);
+  date.setUTCFullYear(year, month - 1, day);
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
+}
+
 const isoDateString = z
   .string()
-  .regex(ISO_DATE_PATTERN, 'Expected an ISO date string (YYYY-MM-DD)');
+  .regex(ISO_DATE_PATTERN, 'Expected an ISO date string (YYYY-MM-DD)')
+  .refine(isValidIsoDate, 'Expected a valid calendar date (YYYY-MM-DD)');
 
 // Money and shares travel as decimal strings so precision survives the JSON round-trip.
 const nonNegativeDecimalString = z

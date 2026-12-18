@@ -62,11 +62,22 @@ class YahooFinancePriceProvider(
         val pricesByDate = TreeMap<LocalDate, DailyPricePoint>()
         val count = minOf(timestamps.size(), closes.size())
         for (i in 0 until count) {
+            val timestampNode = timestamps.get(i)
             val closeNode = closes.get(i)
-            if (closeNode == null || closeNode.isNull || !closeNode.isNumber) {
+            if (
+                timestampNode == null ||
+                !timestampNode.isIntegralNumber ||
+                closeNode == null ||
+                closeNode.isNull ||
+                !closeNode.isNumber
+            ) {
                 continue
             }
-            val date = Instant.ofEpochSecond(timestamps.get(i).asLong())
+            val close = closeNode.decimalValue()
+            if (close < BigDecimal.ZERO) {
+                continue
+            }
+            val date = Instant.ofEpochSecond(timestampNode.asLong())
                 .atZone(ZoneOffset.UTC)
                 .toLocalDate()
             if (date !in from..to) {
@@ -75,7 +86,7 @@ class YahooFinancePriceProvider(
             pricesByDate[date] = DailyPricePoint(
                 ticker = ticker,
                 priceDate = date,
-                closePrice = closeNode.decimalValue().setScale(6, RoundingMode.HALF_UP),
+                closePrice = close.setScale(6, RoundingMode.HALF_UP),
                 currency = currency,
                 provider = PriceProvider.YAHOO,
             )

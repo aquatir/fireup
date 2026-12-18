@@ -7,7 +7,7 @@ import type {
 } from 'echarts/components';
 import type { Currency, PortfolioSnapshot } from '../api/userDocumentSchema';
 import { aggregateCustomByName, aggregateSnapshot, customAccountLabel, round2 } from '../domain/projection';
-import { escapeHtml, formatMoney } from '../utils/format';
+import { escapeHtml, formatCompactMoney, formatMoney } from '../utils/format';
 import {
   BROKERAGE_COLOR,
   CASH_COLOR,
@@ -15,6 +15,7 @@ import {
   FIXED_DEPOSIT_COLOR,
   TOTAL_COLOR,
 } from './chartPalette';
+import { NET_WORTH_SERIES_NAMES, collectCustomNames } from './netWorthSeries';
 
 export type NetWorthHistoryChartOption = ComposeOption<
   | LineSeriesOption
@@ -23,12 +24,7 @@ export type NetWorthHistoryChartOption = ComposeOption<
   | TooltipComponentOption
 >;
 
-export const HISTORY_SERIES_NAMES = {
-  total: 'Total Net Worth',
-  brokerage: 'Brokerage',
-  fixedDeposit: 'Fixed Deposit',
-  cash: 'Cash',
-} as const;
+export const HISTORY_SERIES_NAMES = NET_WORTH_SERIES_NAMES;
 
 interface HistoryPoint {
   date: string;
@@ -129,16 +125,7 @@ export function buildNetWorthHistoryChartOption(
       data: points.map((point) => point.cash),
     });
   }
-  const customNames: string[] = [];
-  const seenCustomNames = new Set<string>();
-  for (const point of points) {
-    for (const name of Object.keys(point.customByName)) {
-      if (!seenCustomNames.has(name)) {
-        seenCustomNames.add(name);
-        customNames.push(name);
-      }
-    }
-  }
+  const customNames = collectCustomNames(points);
   customNames.forEach((name, index) => {
     if (!points.some((point) => (point.customByName[name] ?? 0) > 0)) {
       return;
@@ -191,7 +178,7 @@ export function buildNetWorthHistoryChartOption(
     },
     yAxis: {
       type: 'value',
-      axisLabel: { formatter: (value: number) => formatMoney(value, currency) },
+      axisLabel: { formatter: (value: number) => formatCompactMoney(value, currency) },
       splitLine: { lineStyle: { type: 'dashed' } },
     },
     series,

@@ -4,6 +4,7 @@ import com.fireup.domain.Currency
 import com.fireup.domain.market.DailyPricePoint
 import com.fireup.domain.market.PriceProvider
 import com.fireup.domain.market.TrackedTicker
+import com.fireup.domain.market.normalizeTicker
 import org.jdbi.v3.core.Jdbi
 import java.sql.ResultSet
 import java.time.Instant
@@ -23,7 +24,7 @@ class StockPriceRepository(private val jdbi: Jdbi) {
                 """.trimIndent(),
             )
             for (ticker in tickers) {
-                batch.bind("ticker", ticker.trim().uppercase()).add()
+                batch.bind("ticker", normalizeTicker(ticker)).add()
             }
             batch.execute()
         }
@@ -49,22 +50,7 @@ class StockPriceRepository(private val jdbi: Jdbi) {
             }.list()
         }
 
-    fun findLatestPriceDate(ticker: String): LocalDate? =
-        jdbi.withHandle<LocalDate?, Exception> { handle ->
-            handle.createQuery(
-                """
-                SELECT price_date
-                FROM daily_stock_prices
-                WHERE ticker = :ticker
-                ORDER BY price_date DESC
-                LIMIT 1
-                """.trimIndent(),
-            )
-                .bind("ticker", ticker)
-                .map { rs, _ -> rs.getObject("price_date", LocalDate::class.java) }
-                .findOne()
-                .orElse(null)
-        }
+    fun findLatestPriceDate(ticker: String): LocalDate? = findLatestPrice(ticker)?.priceDate
 
     fun upsertPrices(prices: List<DailyPricePoint>) {
         if (prices.isEmpty()) return

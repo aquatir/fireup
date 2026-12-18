@@ -1,0 +1,173 @@
+import { useMemo, useState } from 'react';
+import type { PortfolioSnapshot, ProjectionSettings } from '../api/userDocumentSchema';
+import {
+  allocationTotalPercent,
+  buildAllocationEntries,
+  defaultAllocationPercents,
+  toMonthlyContributions,
+  type AllocationEntry,
+} from '../domain/allocation';
+import { DEFAULT_FI_TARGET, type MonthlyContributions } from '../domain/projection';
+import { toMoneyString } from '../domain/snapshotDraft';
+import { usePortfolioStore } from '../store/usePortfolioStore';
+
+interface AllocationState {
+  signature: string;
+  percents: Record<string, number>;
+  validPercents: Record<string, number>;
+}
+
+function matchingSavedAllocations(
+  activeAllocations: AllocationEntry[],
+  saved: Record<string, number> | undefined,
+): Record<string, number> | null {
+  if (!saved) {
+    return null;
+  }
+  const activeKeys = activeAllocations.map((entry) => entry.key).sort();
+  const savedKeys = Object.keys(saved).sort();
+  if (
+    activeKeys.length !== savedKeys.length ||
+    activeKeys.some((key, index) => key !== savedKeys[index])
+  ) {
+    return null;
+  }
+  const percents: Record<string, number> = {};
+  for (const entry of activeAllocations) {
+    percents[entry.key] = saved[entry.key] ?? 0;
+  }
+  return percents;
+}
+
+export interface ProjectionSettingsHook {
+  monthlyContribution: number;
+  fiTarget: number;
+  activeAllocations: AllocationEntry[];
+  allocationPercents: Record<string, number>;
+  allocationTotal: number;
+  monthlyContributions: MonthlyContributions;
+  handleMonthlyContributionChange: (value: number) => void;
+  handleFiTargetChange: (value: number) => void;
+  handleAllocationPercentsChange: (next: Record<string, number>) => void;
+}
+
+export function useProjectionSettings(
+  latestSnapshot: PortfolioSnapshot | null,
+): ProjectionSettingsHook {
+  const savedSettings = usePortfolioStore((s) => s.document.projectionSettings);
+  const updateProjectionSettings = usePortfolioStore((s) => s.updateProjectionSettings);
+
+  const [monthlyContribution, setMonthlyContribution] = useState(() => {
+    const saved = savedSettings?.monthlyContribution;
+    return saved != null ? Number(saved) : 0;
+  });
+  const [fiTarget, setFiTarget] = useState(() => {
+    const saved = savedSettings?.fiTarget;
+    return saved != null ? Number(saved) : DEFAULT_FI_TARGET;
+  });
+
+  const activeAllocations = useMemo(
+    () => buildAllocationEntries(latestSnapshot),
+    [latestSnapshot],
+  );
+  const allocationSignature = activeAllocations.map((entry) => entry.key).join('|');
+  const defaultsForAllocations = useMemo(
+    () => defaultAllocationPercents(activeAllocations),
+    [activeAllocations],
+  );
+  const [allocationState, setAllocationState] = useState<AllocationState>(() => {
+    const saved = matchingSavedAllocations(
+      activeAllocations,
+      savedSettings?.allocations ?? undefined,
+    );
+    const percents = saved ?? defaultsForAllocations;
+    const total = allocationTotalPercent(percents, activeAllocations);
+    return {
+      signature: allocationSignature,
+      percents,
+      validPercents: total === 100 ? percents : defaultsForAllocations,
+    };
+  });
+  const effectiveAllocation = useMemo<AllocationState>(() => {
+    if (allocationState.signature === allocationSignature) {
+      return allocationState;
+    }
+    return {
+      signature: allocationSignature,
+      percents: defaultsForAllocations,
+      validPercents: defaultsForAllocations,
+    };
+  }, [allocationState, allocationSignature, defaultsForAllocations]);
+
+  const allocationTotal = allocationTotalPercent(
+    effectiveAllocation.percents,
+    activeAllocations,
+  );
+
+  const monthlyContributions = useMemo(
+    () =>
+      toMonthlyContributions(
+        monthlyContribution,
+        effectiveAllocation.validPercents,
+        activeAllocations,
+      ),
+    [monthlyContribution, effectiveAllocation.validPercents, activeAllocations],
+  );
+
+  const persistProjectionSettings = (
+    nextMonthlyContribution: number,
+    nextFiTarget: number,
+    nextPercents: Record<string, number>,
+  ) => {
+    const allocations: Record<string, number> = {};
+    for (const entry of activeAllocations) {
+      const percent = nextPercents[entry.key] ?? 0;
+      allocations[entry.key] = Math.max(0, Math.min(100, Math.round(percent)));
+    }
+    const nextSettings: ProjectionSettings = {
+      monthlyContribution: toMoneyString(nextMonthlyContribution),
+      fiTarget: toMoneyString(nextFiTarget),
+      allocations,
+    };
+    updateProjectionSettings(nextSettings);
+  };
+
+  const handleMonthlyContributionChange = (value: number) => {
+    setMonthlyContribution(value);
+    persistProjectionSettings(value, fiTarget, effectiveAllocation.percents);
+  };
+
+  const handleFiTargetChange = (value: number) => {
+    setFiTarget(value);
+    persistProjectionSettings(monthlyContribution, value, effectiveAllocation.percents);
+  };
+
+  const handleAllocationPercentsChange = (next: Record<string, number>) => {
+    const normalized: Record<string, number> = {};
+    for (const entry of activeAllocations) {
+      normalized[entry.key] = next[entry.key] ?? 0;
+    }
+    const total = allocationTotalPercent(normalized, activeAllocations);
+    setAllocationState((current) => {
+      const base = current.signature === allocationSignature ? current : effectiveAllocation;
+      return {
+        signature: allocationSignature,
+        percents: normalized,
+        validPercents: total === 100 ? normalized : base.validPercents,
+      };
+    });
+    persistProjectionSettings(monthlyContribution, fiTarget, normalized);
+  };
+
+  return {
+    monthlyContribution,
+    fiTarget,
+    activeAllocations,
+    allocationPercents: effectiveAllocation.percents,
+    allocationTotal,
+    monthlyContributions,
+    handleMonthlyContributionChange,
+    handleFiTargetChange,
+    handleAllocationPercentsChange,
+  };
+}

@@ -6,9 +6,11 @@ import com.fireup.domain.market.PriceProvider
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.net.URI
+import java.net.URLEncoder
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
+import java.nio.charset.StandardCharsets
 import java.time.Duration
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -21,8 +23,9 @@ class StooqPriceProvider(
 
     override fun fetchDailyPrices(ticker: String, from: LocalDate, to: LocalDate): List<DailyPricePoint> {
         val stooqSymbol = if (ticker.contains('.')) ticker.lowercase() else "${ticker.lowercase()}.us"
+        val encodedSymbol = URLEncoder.encode(stooqSymbol, StandardCharsets.UTF_8)
         val formatter = DateTimeFormatter.BASIC_ISO_DATE
-        val url = "$baseUrl/q/d/l/?s=$stooqSymbol&d1=${from.format(formatter)}&d2=${to.format(formatter)}&i=d"
+        val url = "$baseUrl/q/d/l/?s=$encodedSymbol&d1=${from.format(formatter)}&d2=${to.format(formatter)}&i=d"
         val request = HttpRequest.newBuilder(URI.create(url))
             .header("User-Agent", "Mozilla/5.0 (compatible; Fireup/1.0)")
             .timeout(Duration.ofSeconds(15))

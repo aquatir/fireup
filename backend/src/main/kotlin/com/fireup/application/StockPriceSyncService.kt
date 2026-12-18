@@ -30,11 +30,21 @@ class StockPriceSyncService(
         for ([index, tracked] in activeTickers.withIndex()) {
             try {
                 syncTicker(tracked.ticker, tracked.historyBackfilledAt, latestAvailableDate)
+            } catch (e: InterruptedException) {
+                Thread.currentThread().interrupt()
+                logger.info("Stock price sync interrupted while syncing {}", tracked.ticker)
+                return
             } catch (e: Exception) {
                 logger.error("Failed to sync ticker {}: {}", tracked.ticker, e.message, e)
             }
             if (delayBetweenTickersMs > 0 && index < activeTickers.lastIndex) {
-                Thread.sleep(delayBetweenTickersMs)
+                try {
+                    Thread.sleep(delayBetweenTickersMs)
+                } catch (e: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    logger.info("Stock price sync interrupted during delay")
+                    return
+                }
             }
         }
     }

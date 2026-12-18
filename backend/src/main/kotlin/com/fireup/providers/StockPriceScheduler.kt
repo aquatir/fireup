@@ -29,6 +29,9 @@ class StockPriceScheduler(
     private fun runSafely() {
         try {
             syncService.syncAll(seedTickers)
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+            logger.info("Stock price sync interrupted")
         } catch (e: Throwable) {
             logger.error("Stock price sync run failed: {}", e.message, e)
         }

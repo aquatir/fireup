@@ -6,7 +6,7 @@ import type {
   TooltipComponentOption,
 } from 'echarts/components';
 import type { Currency, PortfolioSnapshot } from '../api/userDocumentSchema';
-import { aggregateSnapshot } from '../domain/projection';
+import { aggregateSnapshot, round2 } from '../domain/projection';
 import { escapeHtml, formatMoney } from '../utils/format';
 import {
   BROKERAGE_COLOR,
@@ -39,8 +39,6 @@ interface HistoryPoint {
   custom: number;
   totalNetWorth: number;
 }
-
-const round2 = (value: number): number => Math.round(value * 100) / 100;
 
 function historyPointOfSnapshot(snapshot: PortfolioSnapshot): HistoryPoint {
   const buckets = aggregateSnapshot(snapshot);

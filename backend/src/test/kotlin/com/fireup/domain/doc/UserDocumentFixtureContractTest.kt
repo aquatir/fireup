@@ -1,6 +1,7 @@
 package com.fireup.domain.doc
 
 import com.fireup.domain.Currency
+import com.fasterxml.jackson.annotation.JsonFormat
 import com.fasterxml.jackson.annotation.JsonInclude
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule
@@ -165,6 +166,73 @@ class UserDocumentFixtureContractTest {
         assertThat(tree.has("projectionSettings")).isFalse()
         assertThat(accounts.get(0).has("annualRate")).isFalse()
         assertThat(accounts.get(1).has("maturityDate")).isFalse()
+    }
+
+    @Test
+    fun `configured ObjectMapper serializes BigDecimal values as JSON strings`() {
+        val stringDecimalMapper = jacksonObjectMapper()
+            .registerModule(JavaTimeModule())
+            .setDefaultPropertyInclusion(JsonInclude.Include.NON_NULL)
+            .apply {
+                configOverride(BigDecimal::class.java).format =
+                    JsonFormat.Value.forShape(JsonFormat.Shape.STRING)
+            }
+        val document = UserDocument(
+            schemaVersion = 1,
+            currency = Currency.USD,
+            assumptions = ReturnAssumptions(
+                brokerageAnnualReturn = BigDecimal("0.07"),
+                fixedDepositAnnualReturn = BigDecimal("0.0475"),
+                cashAnnualReturn = BigDecimal("0.01"),
+            ),
+            snapshots = listOf(
+                PortfolioSnapshot(
+                    date = LocalDate.of(2026, 12, 15),
+                    accounts = listOf(
+                        Brokerage(
+                            name = "Brokerage",
+                            balance = BigDecimal("84500.00"),
+                            holdings = listOf(Holding(ticker = "VOO", shares = BigDecimal("120"))),
+                        ),
+                        FixedDeposit(
+                            name = "CD",
+                            principal = BigDecimal("30000.00"),
+                            annualRate = BigDecimal("0.0475"),
+                        ),
+                        Cash(
+                            name = "Cash",
+                            balance = BigDecimal("10000.00"),
+                            annualRate = BigDecimal("0.01"),
+                        ),
+                    ),
+                ),
+            ),
+            projectionSettings = ProjectionSettings(
+                monthlyContribution = BigDecimal("2500.00"),
+                fiTarget = BigDecimal("1500000.00"),
+                allocations = mapOf("cash" to 100),
+            ),
+        )
+
+        val tree = stringDecimalMapper.readTree(stringDecimalMapper.writeValueAsString(document))
+        val snapshot = tree.path("snapshots").get(0)
+        val accounts = snapshot.path("accounts")
+        val brokerage = accounts.get(0)
+        val fixedDeposit = accounts.get(1)
+        val cash = accounts.get(2)
+        val settings = tree.path("projectionSettings")
+
+        assertThat(brokerage.path("balance").isTextual).isTrue()
+        assertThat(brokerage.path("holdings").get(0).path("shares").isTextual).isTrue()
+        assertThat(fixedDeposit.path("principal").isTextual).isTrue()
+        assertThat(fixedDeposit.path("annualRate").isTextual).isTrue()
+        assertThat(cash.path("balance").isTextual).isTrue()
+        assertThat(cash.path("annualRate").isTextual).isTrue()
+        assertThat(tree.path("assumptions").path("brokerageAnnualReturn").isTextual).isTrue()
+        assertThat(tree.path("assumptions").path("fixedDepositAnnualReturn").isTextual).isTrue()
+        assertThat(tree.path("assumptions").path("cashAnnualReturn").isTextual).isTrue()
+        assertThat(settings.path("monthlyContribution").isTextual).isTrue()
+        assertThat(settings.path("fiTarget").isTextual).isTrue()
     }
 
     private fun fixtureJson(): String = Files.readString(fixturePath)

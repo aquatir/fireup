@@ -3,7 +3,7 @@ import { z } from 'zod';
 export const CurrencySchema = z.enum(['USD']);
 export type Currency = z.infer<typeof CurrencySchema>;
 
-const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+export const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const NON_NEGATIVE_DECIMAL_PATTERN = /^\d+(\.\d+)?$/;
 const SIGNED_DECIMAL_PATTERN = /^-?\d+(\.\d+)?$/;
 

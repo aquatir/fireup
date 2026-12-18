@@ -53,6 +53,12 @@ data class ReturnAssumptions(
     val cashAnnualReturn: BigDecimal,
 )
 
+data class ProjectionSettings(
+    val monthlyContribution: BigDecimal,
+    val fiTarget: BigDecimal,
+    val allocations: Map<String, Int> = emptyMap(),
+)
+
 data class PortfolioSnapshot(
     val date: LocalDate,
     val accounts: List<Account>,
@@ -63,4 +69,5 @@ data class UserDocument(
     val currency: Currency,
     val assumptions: ReturnAssumptions,
     val snapshots: List<PortfolioSnapshot>,
+    val projectionSettings: ProjectionSettings? = null,
 )

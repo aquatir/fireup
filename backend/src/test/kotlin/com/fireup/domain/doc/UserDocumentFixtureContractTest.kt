@@ -48,6 +48,19 @@ class UserDocumentFixtureContractTest {
         assertThat(document.assumptions.brokerageAnnualReturn).isEqualByComparingTo(BigDecimal("0.07"))
         assertThat(document.assumptions.fixedDepositAnnualReturn).isEqualByComparingTo(BigDecimal("0.0475"))
         assertThat(document.assumptions.cashAnnualReturn).isEqualByComparingTo(BigDecimal("0.01"))
+
+        val settings = document.projectionSettings
+        assertThat(settings).isNotNull
+        assertThat(settings!!.monthlyContribution).isEqualByComparingTo(BigDecimal("2500.00"))
+        assertThat(settings.fiTarget).isEqualByComparingTo(BigDecimal("1500000.00"))
+        assertThat(settings.allocations).containsExactlyInAnyOrderEntriesOf(
+            mapOf(
+                "brokerage:VOO" to 40,
+                "brokerage:VXUS" to 30,
+                "fixedDeposit" to 20,
+                "cash" to 10,
+            ),
+        )
     }
 
     @Test

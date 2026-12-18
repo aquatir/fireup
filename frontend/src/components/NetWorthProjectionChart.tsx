@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { Alert, Badge, Card, Group, List, Text, Title } from '@mantine/core';
 import type { AllocationEntry } from '../domain/allocation';
-import { summarizeFiTarget, type ProjectionResult } from '../domain/projection';
+import { customAccountLabel, summarizeFiTarget, type ProjectionResult } from '../domain/projection';
 import { formatMoney } from '../utils/format';
 import { EChart } from './EChart';
 import { buildNetWorthChartOption } from './netWorthChartOption';
@@ -101,10 +101,12 @@ export function NetWorthProjectionChart({
                 Cash: {formatMoney(fiSummary.balances.cash, projection.currency)}
               </List.Item>
             )}
-            {fiSummary.balances.custom > 0 && (
-              <List.Item>
-                Custom: {formatMoney(fiSummary.balances.custom, projection.currency)}
-              </List.Item>
+            {Object.entries(fiSummary.balances.customByName).map(([name, balance]) =>
+              balance > 0 ? (
+                <List.Item key={name}>
+                  {customAccountLabel(name)}: {formatMoney(balance, projection.currency)}
+                </List.Item>
+              ) : null,
             )}
           </List>
         </Alert>

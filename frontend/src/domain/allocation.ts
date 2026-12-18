@@ -1,5 +1,5 @@
 import type { PortfolioSnapshot } from '../api/userDocumentSchema';
-import type { MonthlyContributions } from './projection';
+import { customAccountLabel, type MonthlyContributions } from './projection';
 
 export type BucketKey = 'brokerage' | 'fixedDeposit' | 'cash' | 'custom';
 
@@ -14,19 +14,18 @@ export function buildAllocationEntries(snapshot: PortfolioSnapshot | null): Allo
   if (!snapshot) {
     return [];
   }
-  const present: Record<BucketKey, boolean> = {
+  const present: Record<Exclude<BucketKey, 'custom'>, boolean> = {
     brokerage: false,
     fixedDeposit: false,
     cash: false,
-    custom: false,
   };
-  const balances: Record<BucketKey, number> = {
+  const balances: Record<Exclude<BucketKey, 'custom'>, number> = {
     brokerage: 0,
     fixedDeposit: 0,
     cash: 0,
-    custom: 0,
   };
   const tickers = new Set<string>();
+  const customBalances = new Map<string, number>();
 
   for (const account of snapshot.accounts) {
     switch (account.type) {
@@ -48,10 +47,11 @@ export function buildAllocationEntries(snapshot: PortfolioSnapshot | null): Allo
         present.cash = true;
         balances.cash += Number(account.balance);
         break;
-      case 'Custom':
-        present.custom = true;
-        balances.custom += Number(account.balance);
+      case 'Custom': {
+        const name = account.name.trim() || 'Custom';
+        customBalances.set(name, (customBalances.get(name) ?? 0) + Number(account.balance));
         break;
+      }
     }
   }
 
@@ -94,12 +94,12 @@ export function buildAllocationEntries(snapshot: PortfolioSnapshot | null): Allo
       weight: balances.cash,
     });
   }
-  if (present.custom) {
+  for (const [name, balance] of customBalances) {
     entries.push({
-      key: 'custom',
-      label: 'Custom',
+      key: `custom:${name}`,
+      label: customAccountLabel(name),
       bucket: 'custom',
-      weight: balances.custom,
+      weight: balance,
     });
   }
 
@@ -167,9 +167,20 @@ export function toMonthlyContributions(
     cash: 0,
     custom: 0,
   };
+  const customMonthlyContributions: Record<string, number> = {};
   for (const entry of entries) {
     const percent = percents[entry.key] ?? 0;
-    contributions[entry.bucket] += monthlyContribution * (percent / 100);
+    const amount = monthlyContribution * (percent / 100);
+    if (entry.bucket === 'custom') {
+      const name = entry.key.startsWith('custom:') ? entry.key.slice('custom:'.length) : entry.label;
+      contributions.custom += amount;
+      customMonthlyContributions[name] = (customMonthlyContributions[name] ?? 0) + amount;
+    } else {
+      contributions[entry.bucket] += amount;
+    }
+  }
+  if (Object.keys(customMonthlyContributions).length > 0) {
+    contributions.customMonthlyContributions = customMonthlyContributions;
   }
   return contributions;
 }

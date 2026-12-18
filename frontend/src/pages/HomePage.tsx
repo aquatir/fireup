@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Alert, Stack, Tabs, Text, Title } from '@mantine/core';
 import type { PortfolioSnapshot } from '../api/userDocumentSchema';
 import { AccountsSnapshotCard } from '../components/AccountsSnapshotCard';
@@ -13,6 +13,7 @@ import {
   buildAllocationEntries,
   defaultAllocationPercents,
   toMonthlyContributions,
+  type AllocationEntry,
 } from '../domain/allocation';
 import {
   DEFAULT_FI_TARGET,
@@ -29,13 +30,46 @@ interface AllocationState {
   validPercents: Record<string, number>;
 }
 
+function toDecimalString(value: number): string {
+  return (Number.isFinite(value) ? Math.max(0, value) : 0).toFixed(2);
+}
+
+function matchingSavedAllocations(
+  activeAllocations: AllocationEntry[],
+  saved: Record<string, number> | undefined,
+): Record<string, number> | null {
+  if (!saved) {
+    return null;
+  }
+  const activeKeys = activeAllocations.map((entry) => entry.key).sort();
+  const savedKeys = Object.keys(saved).sort();
+  if (
+    activeKeys.length !== savedKeys.length ||
+    activeKeys.some((key, index) => key !== savedKeys[index])
+  ) {
+    return null;
+  }
+  const percents: Record<string, number> = {};
+  for (const entry of activeAllocations) {
+    percents[entry.key] = saved[entry.key] ?? 0;
+  }
+  return percents;
+}
+
 export function HomePage() {
   const document = usePortfolioStore((s) => s.document);
   const upsertSnapshot = usePortfolioStore((s) => s.upsertSnapshot);
   const deleteSnapshot = usePortfolioStore((s) => s.deleteSnapshot);
+  const updateProjectionSettings = usePortfolioStore((s) => s.updateProjectionSettings);
 
-  const [monthlyContribution, setMonthlyContribution] = useState(0);
-  const [fiTarget, setFiTarget] = useState(DEFAULT_FI_TARGET);
+  const [monthlyContribution, setMonthlyContribution] = useState(() => {
+    const saved = document.projectionSettings?.monthlyContribution;
+    return saved !== undefined ? Number(saved) : 0;
+  });
+  const [fiTarget, setFiTarget] = useState(() => {
+    const saved = document.projectionSettings?.fiTarget;
+    return saved !== undefined ? Number(saved) : DEFAULT_FI_TARGET;
+  });
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingSnapshot, setEditingSnapshot] = useState<PortfolioSnapshot | null>(null);
@@ -62,11 +96,19 @@ export function HomePage() {
     () => defaultAllocationPercents(activeAllocations),
     [activeAllocations],
   );
-  const [allocationState, setAllocationState] = useState<AllocationState>(() => ({
-    signature: allocationSignature,
-    percents: defaultsForAllocations,
-    validPercents: defaultsForAllocations,
-  }));
+  const [allocationState, setAllocationState] = useState<AllocationState>(() => {
+    const saved = matchingSavedAllocations(
+      activeAllocations,
+      document.projectionSettings?.allocations,
+    );
+    const percents = saved ?? defaultsForAllocations;
+    const total = allocationTotalPercent(percents, activeAllocations);
+    return {
+      signature: allocationSignature,
+      percents,
+      validPercents: total === 100 ? percents : defaultsForAllocations,
+    };
+  });
   const effectiveAllocation = useMemo<AllocationState>(() => {
     if (allocationState.signature === allocationSignature) {
       return allocationState;
@@ -77,6 +119,25 @@ export function HomePage() {
       validPercents: defaultsForAllocations,
     };
   }, [allocationState, allocationSignature, defaultsForAllocations]);
+
+  useEffect(() => {
+    const allocations: Record<string, number> = {};
+    for (const entry of activeAllocations) {
+      const percent = effectiveAllocation.percents[entry.key] ?? 0;
+      allocations[entry.key] = Math.max(0, Math.min(100, Math.round(percent)));
+    }
+    updateProjectionSettings({
+      monthlyContribution: toDecimalString(monthlyContribution),
+      fiTarget: toDecimalString(fiTarget),
+      allocations,
+    });
+  }, [
+    monthlyContribution,
+    fiTarget,
+    effectiveAllocation.percents,
+    activeAllocations,
+    updateProjectionSettings,
+  ]);
 
   const allocationTotal = allocationTotalPercent(
     effectiveAllocation.percents,
@@ -163,7 +224,7 @@ export function HomePage() {
   };
 
   const handleSaveSnapshot = (snapshot: PortfolioSnapshot) => {
-    upsertSnapshot(snapshot);
+    upsertSnapshot(snapshot, editingSnapshot?.date ?? null);
     setSelectedDate(snapshot.date);
   };
 
@@ -176,7 +237,7 @@ export function HomePage() {
   };
 
   return (
-    <AppLayout status="idle">
+    <AppLayout>
       <Stack gap="lg">
         <div>
           <Title order={2}>Portfolio Overview</Title>

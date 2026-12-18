@@ -9,6 +9,16 @@ describe('sample-user-document fixture contract', () => {
     expect(document.schemaVersion).toBe(1);
     expect(document.currency).toBe('USD');
     expect(document.snapshots).toHaveLength(3);
+    expect(document.projectionSettings).toEqual({
+      monthlyContribution: '2500.00',
+      fiTarget: '1500000.00',
+      allocations: {
+        'brokerage:VOO': 40,
+        'brokerage:VXUS': 30,
+        fixedDeposit: 20,
+        cash: 10,
+      },
+    });
   });
 
   it('keeps the last snapshot as the up-to-date portfolio', () => {

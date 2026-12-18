@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import {
   UserDocumentSchema,
   type PortfolioSnapshot,
+  type ProjectionSettings,
   type UserDocument,
 } from '../api/userDocumentSchema';
 
@@ -53,16 +54,21 @@ function sortSnapshots(snapshots: PortfolioSnapshot[]): PortfolioSnapshot[] {
 
 export interface PortfolioState {
   document: UserDocument;
-  upsertSnapshot: (snapshot: PortfolioSnapshot) => void;
+  upsertSnapshot: (snapshot: PortfolioSnapshot, previousDate?: string | null) => void;
   deleteSnapshot: (date: string) => void;
+  updateProjectionSettings: (settings: ProjectionSettings) => void;
 }
 
 export const usePortfolioStore = create<PortfolioState>((set) => ({
   document: loadDocumentFromStorage(),
-  upsertSnapshot: (snapshot) =>
+  upsertSnapshot: (snapshot, previousDate) =>
     set((state) => {
       const nextSnapshots = sortSnapshots([
-        ...state.document.snapshots.filter((existing) => existing.date !== snapshot.date),
+        ...state.document.snapshots.filter(
+          (existing) =>
+            existing.date !== snapshot.date &&
+            (!previousDate || existing.date !== previousDate),
+        ),
         snapshot,
       ]);
       const nextDocument: UserDocument = { ...state.document, snapshots: nextSnapshots };
@@ -76,6 +82,12 @@ export const usePortfolioStore = create<PortfolioState>((set) => ({
         return state;
       }
       const nextDocument: UserDocument = { ...state.document, snapshots: nextSnapshots };
+      saveDocumentToStorage(nextDocument);
+      return { document: nextDocument };
+    }),
+  updateProjectionSettings: (settings) =>
+    set((state) => {
+      const nextDocument: UserDocument = { ...state.document, projectionSettings: settings };
       saveDocumentToStorage(nextDocument);
       return { document: nextDocument };
     }),

@@ -7,7 +7,7 @@ import type {
   MarkLineComponentOption,
   TooltipComponentOption,
 } from 'echarts/components';
-import type { ProjectionResult } from '../domain/projection';
+import { customAccountLabel, type ProjectionResult } from '../domain/projection';
 import { formatCompactMoney, formatMoney } from '../utils/format';
 
 /** Option type composed from only the echarts modules registered in `EChart.tsx`. */
@@ -24,7 +24,7 @@ const TOTAL_COLOR = '#12b886';
 const BROKERAGE_COLOR = '#228be6';
 const FIXED_DEPOSIT_COLOR = '#fd7e14';
 const CASH_COLOR = '#868e96';
-const CUSTOM_COLOR = '#7950f2';
+const CUSTOM_COLORS = ['#7950f2', '#9c36b5', '#ae3ec9', '#be4bdb', '#4c6ef5'];
 const SEPARATOR_COLOR = '#adb5bd';
 const FI_TARGET_COLOR = '#f59f00';
 
@@ -33,7 +33,6 @@ export const NET_WORTH_SERIES_NAMES = {
   brokerage: 'Brokerage',
   fixedDeposit: 'Fixed Deposit',
   cash: 'Cash',
-  custom: 'Custom',
 } as const;
 
 /** Minimal shape of a single echarts axis-tooltip callback parameter we rely on. */
@@ -144,19 +143,33 @@ export function buildNetWorthChartOption(projection: ProjectionResult): NetWorth
       data: projection.points.map((p) => [p.date, p.cash]),
     });
   }
-  if (projection.points.some((p) => p.custom > 0)) {
+  const customNames: string[] = [];
+  const seenCustomNames = new Set<string>();
+  for (const point of projection.points) {
+    for (const name of Object.keys(point.customByName)) {
+      if (!seenCustomNames.has(name)) {
+        seenCustomNames.add(name);
+        customNames.push(name);
+      }
+    }
+  }
+  customNames.forEach((name, index) => {
+    if (!projection.points.some((point) => (point.customByName[name] ?? 0) > 0)) {
+      return;
+    }
+    const color = CUSTOM_COLORS[index % CUSTOM_COLORS.length]!;
     series.push({
-      name: NET_WORTH_SERIES_NAMES.custom,
+      name: customAccountLabel(name),
       type: 'line',
       smooth: true,
       symbol: 'circle',
       symbolSize: 4,
-      itemStyle: { color: CUSTOM_COLOR },
-      lineStyle: { width: 2, color: CUSTOM_COLOR },
+      itemStyle: { color },
+      lineStyle: { width: 2, color },
       emphasis: { focus: 'series' },
-      data: projection.points.map((p) => [p.date, p.custom]),
+      data: projection.points.map((point) => [point.date, point.customByName[name] ?? 0]),
     });
-  }
+  });
 
   return {
     tooltip: {

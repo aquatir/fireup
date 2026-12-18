@@ -6,6 +6,7 @@ import com.fireup.domain.market.PriceProvider
 import com.fireup.domain.market.TrackedTicker
 import org.jdbi.v3.core.Jdbi
 import java.sql.Date
+import java.sql.ResultSet
 import java.sql.Timestamp
 import java.time.Instant
 import java.time.LocalDate
@@ -118,15 +119,7 @@ class StockPriceRepository(private val jdbi: Jdbi) {
             val query = handle.createQuery(sql).bind("ticker", ticker)
             if (from != null) query.bind("fromDate", Date.valueOf(from))
             if (to != null) query.bind("toDate", Date.valueOf(to))
-            query.map { rs, _ ->
-                DailyPricePoint(
-                    ticker = rs.getString("ticker"),
-                    priceDate = rs.getObject("price_date", LocalDate::class.java),
-                    closePrice = rs.getBigDecimal("close_price"),
-                    currency = Currency.valueOf(rs.getString("currency").trim().uppercase()),
-                    provider = PriceProvider.fromValue(rs.getString("provider")),
-                )
-            }.list()
+            query.map { rs, _ -> mapDailyPricePoint(rs) }.list()
         }
 
     fun findPriceOnOrBefore(ticker: String, date: LocalDate): DailyPricePoint? =
@@ -142,15 +135,7 @@ class StockPriceRepository(private val jdbi: Jdbi) {
             )
                 .bind("ticker", ticker)
                 .bind("date", Date.valueOf(date))
-                .map { rs, _ ->
-                    DailyPricePoint(
-                        ticker = rs.getString("ticker"),
-                        priceDate = rs.getObject("price_date", LocalDate::class.java),
-                        closePrice = rs.getBigDecimal("close_price"),
-                        currency = Currency.valueOf(rs.getString("currency").trim().uppercase()),
-                        provider = PriceProvider.fromValue(rs.getString("provider")),
-                    )
-                }
+                .map { rs, _ -> mapDailyPricePoint(rs) }
                 .findOne()
                 .orElse(null)
         }
@@ -167,16 +152,17 @@ class StockPriceRepository(private val jdbi: Jdbi) {
                 """.trimIndent(),
             )
                 .bind("ticker", ticker)
-                .map { rs, _ ->
-                    DailyPricePoint(
-                        ticker = rs.getString("ticker"),
-                        priceDate = rs.getObject("price_date", LocalDate::class.java),
-                        closePrice = rs.getBigDecimal("close_price"),
-                        currency = Currency.valueOf(rs.getString("currency").trim().uppercase()),
-                        provider = PriceProvider.fromValue(rs.getString("provider")),
-                    )
-                }
+                .map { rs, _ -> mapDailyPricePoint(rs) }
                 .findOne()
                 .orElse(null)
         }
+
+    private fun mapDailyPricePoint(rs: ResultSet): DailyPricePoint =
+        DailyPricePoint(
+            ticker = rs.getString("ticker"),
+            priceDate = rs.getObject("price_date", LocalDate::class.java),
+            closePrice = rs.getBigDecimal("close_price"),
+            currency = Currency.valueOf(rs.getString("currency").trim().uppercase()),
+            provider = PriceProvider.fromValue(rs.getString("provider")),
+        )
 }

@@ -1,7 +1,6 @@
 package com.fireup.api
 
 import com.fireup.application.UserDocumentService
-import com.fireup.config.AppEnv
 import com.fireup.domain.Currency
 import com.fireup.domain.doc.UserDocument
 import com.fireup.domain.market.DailyPricePoint
@@ -60,7 +59,6 @@ private data class ErrorResponse(val error: String)
 class ApiRoutes(
     private val userDocumentService: UserDocumentService,
     private val stockPriceRepository: StockPriceRepository,
-    private val env: AppEnv,
 ) {
     fun register(routes: RoutesConfig) {
         routes.get("/api/user-documents") { ctx ->

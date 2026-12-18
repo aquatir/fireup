@@ -4,6 +4,7 @@ import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.fireup.domain.Currency
 import com.fireup.domain.market.PriceProvider
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
 import java.net.http.HttpClient
@@ -57,5 +58,58 @@ class YahooFinancePriceProviderTest {
         )
 
         assertThat(prices).isEmpty()
+    }
+
+    @Test
+    fun `parseResponse defaults blank meta currency to USD`() {
+        val json = """
+            {
+              "chart": {
+                "result": [{
+                  "meta": { "currency": "", "symbol": "VOO" },
+                  "timestamp": [1704067200],
+                  "indicators": { "quote": [{ "close": [100.0] }] }
+                }],
+                "error": null
+              }
+            }
+        """.trimIndent()
+
+        val prices = provider.parseResponse(
+            body = json,
+            ticker = "VOO",
+            from = LocalDate.parse("2024-01-01"),
+            to = LocalDate.parse("2024-01-03"),
+        )
+
+        assertThat(prices).hasSize(1)
+        assertThat(prices[0].currency).isEqualTo(Currency.USD)
+    }
+
+    @Test
+    fun `parseResponse rejects unsupported meta currency`() {
+        val json = """
+            {
+              "chart": {
+                "result": [{
+                  "meta": { "currency": "EUR", "symbol": "VOO" },
+                  "timestamp": [1704067200],
+                  "indicators": { "quote": [{ "close": [100.0] }] }
+                }],
+                "error": null
+              }
+            }
+        """.trimIndent()
+
+        assertThatThrownBy {
+            provider.parseResponse(
+                body = json,
+                ticker = "VOO",
+                from = LocalDate.parse("2024-01-01"),
+                to = LocalDate.parse("2024-01-03"),
+            )
+        }
+            .isInstanceOf(IllegalArgumentException::class.java)
+            .hasMessageContaining("Unsupported currency 'EUR'")
     }
 }

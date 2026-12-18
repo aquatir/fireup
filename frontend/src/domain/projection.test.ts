@@ -29,6 +29,7 @@ describe('projectNetWorth', () => {
       fixedDeposit: 20000,
       cash: 8500,
       custom: 0,
+      customByName: {},
       totalNetWorth: 86500,
     });
     expect(actual[1]?.totalNetWorth).toBe(105500);
@@ -39,6 +40,7 @@ describe('projectNetWorth', () => {
       fixedDeposit: 30000,
       cash: 10500,
       custom: 0,
+      customByName: {},
       totalNetWorth: 125000,
     });
     expect(projection.projectionStartDate).toBe('2026-12-15');
@@ -174,13 +176,55 @@ describe('projectNetWorth', () => {
 
     expect(projection.points[0]).toMatchObject({
       custom: 10000,
+      customByName: { 'Private Equity': 10000 },
       totalNetWorth: 10000,
     });
     expect(projection.points[1]).toMatchObject({
       date: '2027-12-15',
       custom: 10900,
+      customByName: { 'Private Equity': 10900 },
       totalNetWorth: 10900,
     });
+  });
+
+  it('projects each named Custom account separately', () => {
+    const customDocument = UserDocumentSchema.parse({
+      schemaVersion: 1,
+      currency: 'USD',
+      assumptions: document.assumptions,
+      snapshots: [
+        {
+          date: '2026-12-15',
+          accounts: [
+            { type: 'Custom', name: 'Private Equity', balance: '10000.00', annualRate: '0.09' },
+            { type: 'Custom', name: 'Real Estate', balance: '5000.00', annualRate: '0.05' },
+          ],
+        },
+      ],
+    });
+
+    const projection = projectNetWorth(customDocument, {
+      monthlyContributions: {
+        brokerage: 0,
+        fixedDeposit: 0,
+        cash: 0,
+        custom: 0,
+        customMonthlyContributions: { 'Private Equity': 100, 'Real Estate': 50 },
+      },
+      years: 1,
+    });
+
+    const firstProjected = projection.points[1];
+    expect(firstProjected?.customByName['Private Equity'] ?? 0).toBeGreaterThan(11000);
+    expect(firstProjected?.customByName['Real Estate'] ?? 0).toBeGreaterThan(5800);
+    expect(firstProjected?.custom ?? 0).toBeCloseTo(
+      (firstProjected?.customByName['Private Equity'] ?? 0) +
+        (firstProjected?.customByName['Real Estate'] ?? 0),
+      1,
+    );
+    expect(firstProjected?.customByName['Private Equity'] ?? 0).not.toBe(
+      firstProjected?.customByName['Real Estate'] ?? 0,
+    );
   });
 
   it('compounds each FixedDeposit at its own annualRate', () => {
@@ -325,6 +369,18 @@ describe('projectNetWorth', () => {
         monthlyContributions: { brokerage: -1, fixedDeposit: 0, cash: 0, custom: 0 },
       }),
     ).toThrow(RangeError);
+
+    expect(() =>
+      projectNetWorth(document, {
+        monthlyContributions: {
+          brokerage: 0,
+          fixedDeposit: 0,
+          cash: 0,
+          custom: 0,
+          customMonthlyContributions: { 'Private Equity': -1 },
+        },
+      }),
+    ).toThrow(RangeError);
   });
 });
 
@@ -365,6 +421,7 @@ describe('summarizeFiTarget', () => {
         fixedDeposit: 31425,
         cash: 10605,
         custom: 0,
+        customByName: {},
         totalNetWorth: 132445,
       },
     });

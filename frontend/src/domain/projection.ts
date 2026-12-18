@@ -7,6 +7,7 @@ export interface ProjectionPoint {
   fixedDeposit: number;
   cash: number;
   custom: number;
+  customByName: Record<string, number>;
   totalNetWorth: number;
 }
 
@@ -23,6 +24,8 @@ export interface MonthlyContributions {
   fixedDeposit: number;
   cash: number;
   custom: number;
+  /** Optional per-Custom-account monthly contributions keyed by account name. */
+  customMonthlyContributions?: Record<string, number>;
 }
 
 export const ZERO_MONTHLY_CONTRIBUTIONS: MonthlyContributions = {
@@ -61,8 +64,13 @@ export interface FiTargetSummary {
     fixedDeposit: number;
     cash: number;
     custom: number;
+    customByName: Record<string, number>;
     totalNetWorth: number;
   } | null;
+}
+
+export function customAccountLabel(name: string): string {
+  return `Custom - ${name}`;
 }
 
 export const DEFAULT_PROJECTION_YEARS = 30;
@@ -152,7 +160,30 @@ export function aggregateSnapshot(snapshot: UserDocument['snapshots'][number]): 
   };
 }
 
-function toPoint(buckets: BucketBalances, date: string, isProjected: boolean): ProjectionPoint {
+function aggregateCustomByName(
+  snapshot: UserDocument['snapshots'][number],
+): Record<string, number> {
+  const sums: Record<string, number> = {};
+  for (const account of snapshot.accounts) {
+    if (account.type !== 'Custom') {
+      continue;
+    }
+    const name = account.name.trim() || 'Custom';
+    sums[name] = (sums[name] ?? 0) + Number(account.balance);
+  }
+  const byName: Record<string, number> = {};
+  for (const [name, balance] of Object.entries(sums)) {
+    byName[name] = round2(balance);
+  }
+  return byName;
+}
+
+function toPoint(
+  buckets: BucketBalances,
+  date: string,
+  isProjected: boolean,
+  customByName: Record<string, number> = {},
+): ProjectionPoint {
   return {
     date,
     isProjected,
@@ -160,6 +191,7 @@ function toPoint(buckets: BucketBalances, date: string, isProjected: boolean): P
     fixedDeposit: buckets.fixedDeposit,
     cash: buckets.cash,
     custom: buckets.custom,
+    customByName,
     totalNetWorth: round2(
       buckets.brokerage + buckets.fixedDeposit + buckets.cash + buckets.custom,
     ),
@@ -289,7 +321,13 @@ function validateAllocation(allocation: ContributionAllocation): void {
 }
 
 function validateMonthlyContributions(contributions: MonthlyContributions): void {
-  const values = [contributions.brokerage, contributions.fixedDeposit, contributions.cash, contributions.custom];
+  const values = [
+    contributions.brokerage,
+    contributions.fixedDeposit,
+    contributions.cash,
+    contributions.custom,
+    ...Object.values(contributions.customMonthlyContributions ?? {}),
+  ];
   for (const value of values) {
     if (!Number.isFinite(value) || value < 0) {
       throw new RangeError('monthlyContributions must be non-negative numbers');
@@ -333,7 +371,8 @@ export function projectNetWorth(
   const cashMonthlyContribution = monthlyContributions
     ? monthlyContributions.cash
     : monthlyContribution * contributionAllocation.cash;
-  const customMonthlyContribution = monthlyContributions ? monthlyContributions.custom : 0;
+  const explicitCustomContributions = monthlyContributions?.customMonthlyContributions;
+  const legacyCustomMonthlyContribution = monthlyContributions ? monthlyContributions.custom : 0;
 
   const sortedSnapshots = sortedSnapshotsOf(document);
   if (sortedSnapshots.length === 0) {
@@ -341,7 +380,12 @@ export function projectNetWorth(
   }
 
   const points: ProjectionPoint[] = sortedSnapshots.map((snapshot) =>
-    toPoint(aggregateSnapshot(snapshot), snapshot.date, false),
+    toPoint(
+      aggregateSnapshot(snapshot),
+      snapshot.date,
+      false,
+      aggregateCustomByName(snapshot),
+    ),
   );
 
   const latestSnapshot = sortedSnapshots[sortedSnapshots.length - 1]!;
@@ -351,7 +395,9 @@ export function projectNetWorth(
 
   const fixedDepositPositions: RatePosition[] = [];
   const cashPositions: RatePosition[] = [];
-  const customPositions: RatePosition[] = [];
+  const customNameOrder: string[] = [];
+  const customPositionsByName = new Map<string, RatePosition[]>();
+  const customBalanceByName = new Map<string, number>();
   for (const account of latestSnapshot.accounts) {
     switch (account.type) {
       case 'Brokerage':
@@ -368,12 +414,23 @@ export function projectNetWorth(
           annualRate: Number(account.annualRate ?? assumptions.cashAnnualReturn),
         });
         break;
-      case 'Custom':
-        customPositions.push({
-          balance: Number(account.balance),
+      case 'Custom': {
+        const name = account.name.trim() || 'Custom';
+        let positions = customPositionsByName.get(name);
+        if (!positions) {
+          positions = [];
+          customPositionsByName.set(name, positions);
+          customNameOrder.push(name);
+          customBalanceByName.set(name, 0);
+        }
+        const balance = Number(account.balance);
+        positions.push({
+          balance,
           annualRate: Number(account.annualRate),
         });
+        customBalanceByName.set(name, (customBalanceByName.get(name) ?? 0) + balance);
         break;
+      }
     }
   }
 
@@ -388,7 +445,38 @@ export function projectNetWorth(
     Number(assumptions.cashAnnualReturn),
     latestBuckets.cash,
   );
-  let customState = createBucketState(customPositions, 0, latestBuckets.custom);
+
+  const customStates = new Map<string, BucketProjectionState>();
+  for (const name of customNameOrder) {
+    const positions = customPositionsByName.get(name) ?? [];
+    customStates.set(
+      name,
+      createBucketState(
+        positions,
+        positions[0]?.annualRate ?? 0,
+        customBalanceByName.get(name) ?? 0,
+      ),
+    );
+  }
+  const totalCustomBalance = customNameOrder.reduce(
+    (sum, name) => sum + (customBalanceByName.get(name) ?? 0),
+    0,
+  );
+  const customContributionFor = (name: string): number => {
+    if (explicitCustomContributions) {
+      return explicitCustomContributions[name] ?? 0;
+    }
+    if (legacyCustomMonthlyContribution <= 0 || customNameOrder.length === 0) {
+      return 0;
+    }
+    if (totalCustomBalance > 0) {
+      return (
+        legacyCustomMonthlyContribution *
+        ((customBalanceByName.get(name) ?? 0) / totalCustomBalance)
+      );
+    }
+    return legacyCustomMonthlyContribution / customNameOrder.length;
+  };
 
   for (let year = 1; year <= years; year += 1) {
     brokerage = compoundMonths(
@@ -399,15 +487,25 @@ export function projectNetWorth(
     );
     fixedDepositState = stepBucket(fixedDepositState, fixedDepositMonthlyContribution, 12);
     cashState = stepBucket(cashState, cashMonthlyContribution, 12);
-    customState = stepBucket(customState, customMonthlyContribution, 12);
+
+    const customByName: Record<string, number> = {};
+    let customTotal = 0;
+    for (const name of customNameOrder) {
+      const currentState = customStates.get(name)!;
+      const nextState = stepBucket(currentState, customContributionFor(name), 12);
+      customStates.set(name, nextState);
+      const total = bucketTotal(nextState);
+      customByName[name] = round2(total);
+      customTotal += total;
+    }
 
     const rounded = {
       brokerage: round2(brokerage),
       fixedDeposit: round2(bucketTotal(fixedDepositState)),
       cash: round2(bucketTotal(cashState)),
-      custom: round2(bucketTotal(customState)),
+      custom: round2(customTotal),
     };
-    points.push(toPoint(rounded, addYears(projectionStartDate, year), true));
+    points.push(toPoint(rounded, addYears(projectionStartDate, year), true, customByName));
   }
 
   const fiTargetHitDate = points.find((point) => point.totalNetWorth >= fiTarget)?.date ?? null;
@@ -457,6 +555,7 @@ export function summarizeFiTarget(
       fixedDeposit: hitPoint.fixedDeposit,
       cash: hitPoint.cash,
       custom: hitPoint.custom,
+      customByName: { ...hitPoint.customByName },
       totalNetWorth: hitPoint.totalNetWorth,
     },
   };

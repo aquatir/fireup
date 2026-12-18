@@ -99,4 +99,55 @@ describe('allocation helpers', () => {
       custom: 0,
     });
   });
+
+  it('creates one labeled entry per Custom account and combines same-name accounts', () => {
+    const entries = buildAllocationEntries({
+      date: '2026-12-15',
+      accounts: [
+        { type: 'Custom', name: 'Private Equity', balance: '15000.00', annualRate: '0.09' },
+        { type: 'Custom', name: 'Real Estate', balance: '5000.00', annualRate: '0.05' },
+        { type: 'Custom', name: 'Private Equity', balance: '5000.00', annualRate: '0.09' },
+      ],
+    });
+
+    expect(entries).toEqual([
+      {
+        key: 'custom:Private Equity',
+        label: 'Custom - Private Equity',
+        bucket: 'custom',
+        weight: 20000,
+      },
+      {
+        key: 'custom:Real Estate',
+        label: 'Custom - Real Estate',
+        bucket: 'custom',
+        weight: 5000,
+      },
+    ]);
+  });
+
+  it('routes per-custom-account monthly contributions separately', () => {
+    const entries = buildAllocationEntries({
+      date: '2026-12-15',
+      accounts: [
+        { type: 'Custom', name: 'Private Equity', balance: '15000.00', annualRate: '0.09' },
+        { type: 'Custom', name: 'Real Estate', balance: '5000.00', annualRate: '0.05' },
+      ],
+    });
+    const percents = {
+      'custom:Private Equity': 75,
+      'custom:Real Estate': 25,
+    };
+
+    expect(toMonthlyContributions(1000, percents, entries)).toEqual({
+      brokerage: 0,
+      fixedDeposit: 0,
+      cash: 0,
+      custom: 1000,
+      customMonthlyContributions: {
+        'Private Equity': 750,
+        'Real Estate': 250,
+      },
+    });
+  });
 });

@@ -68,6 +68,12 @@ export const ReturnAssumptionsSchema = z.object({
   cashAnnualReturn: rateString,
 });
 
+export const ProjectionSettingsSchema = z.object({
+  monthlyContribution: nonNegativeDecimalString,
+  fiTarget: nonNegativeDecimalString,
+  allocations: z.record(z.string(), z.number().int().min(0).max(100)),
+});
+
 export const PortfolioSnapshotSchema = z.object({
   date: isoDateString,
   accounts: z.array(AccountSchema),
@@ -78,6 +84,7 @@ export const UserDocumentSchema = z.object({
   currency: CurrencySchema,
   assumptions: ReturnAssumptionsSchema,
   snapshots: z.array(PortfolioSnapshotSchema),
+  projectionSettings: ProjectionSettingsSchema.optional(),
 });
 
 export type Holding = z.infer<typeof HoldingSchema>;
@@ -87,5 +94,6 @@ export type CashAccount = z.infer<typeof CashAccountSchema>;
 export type CustomAccount = z.infer<typeof CustomAccountSchema>;
 export type Account = z.infer<typeof AccountSchema>;
 export type ReturnAssumptions = z.infer<typeof ReturnAssumptionsSchema>;
+export type ProjectionSettings = z.infer<typeof ProjectionSettingsSchema>;
 export type PortfolioSnapshot = z.infer<typeof PortfolioSnapshotSchema>;
 export type UserDocument = z.infer<typeof UserDocumentSchema>;

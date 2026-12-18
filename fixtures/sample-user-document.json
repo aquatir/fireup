@@ -6,6 +6,16 @@
     "fixedDepositAnnualReturn": "0.0475",
     "cashAnnualReturn": "0.01"
   },
+  "projectionSettings": {
+    "monthlyContribution": "2500.00",
+    "fiTarget": "1500000.00",
+    "allocations": {
+      "brokerage:VOO": 40,
+      "brokerage:VXUS": 30,
+      "fixedDeposit": 20,
+      "cash": 10
+    }
+  },
   "snapshots": [
     {
       "date": "2024-06-01",

@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import {
   UserDocumentSchema,
   type PortfolioSnapshot,
+  type ProjectionSettings,
   type UserDocument,
 } from '../api/userDocumentSchema';
 
@@ -55,6 +56,7 @@ export interface PortfolioState {
   document: UserDocument;
   upsertSnapshot: (snapshot: PortfolioSnapshot, previousDate?: string | null) => void;
   deleteSnapshot: (date: string) => void;
+  updateProjectionSettings: (settings: ProjectionSettings) => void;
 }
 
 export const usePortfolioStore = create<PortfolioState>((set) => ({
@@ -80,6 +82,12 @@ export const usePortfolioStore = create<PortfolioState>((set) => ({
         return state;
       }
       const nextDocument: UserDocument = { ...state.document, snapshots: nextSnapshots };
+      saveDocumentToStorage(nextDocument);
+      return { document: nextDocument };
+    }),
+  updateProjectionSettings: (settings) =>
+    set((state) => {
+      const nextDocument: UserDocument = { ...state.document, projectionSettings: settings };
       saveDocumentToStorage(nextDocument);
       return { document: nextDocument };
     }),

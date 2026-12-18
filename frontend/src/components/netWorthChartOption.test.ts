@@ -23,6 +23,7 @@ const projection: ProjectionResult = {
       fixedDeposit: 20000,
       cash: 8500,
       custom: 0,
+      customByName: {},
       totalNetWorth: 86500,
     },
     {
@@ -32,6 +33,7 @@ const projection: ProjectionResult = {
       fixedDeposit: 30000,
       cash: 10500,
       custom: 0,
+      customByName: {},
       totalNetWorth: 125000,
     },
     {
@@ -41,6 +43,7 @@ const projection: ProjectionResult = {
       fixedDeposit: 31425,
       cash: 10605,
       custom: 0,
+      customByName: {},
       totalNetWorth: 132445,
     },
   ],
@@ -110,18 +113,48 @@ describe('buildNetWorthChartOption', () => {
     ]);
   });
 
-  it('draws a Custom series when the projection contains custom instruments', () => {
+  it('draws one Custom - <name> series per named custom account', () => {
     const withCustom = buildNetWorthChartOption({
       ...projection,
-      points: projection.points.map((point) => ({ ...point, custom: 1000 })),
+      points: projection.points.map((point, index) => ({
+        ...point,
+        custom: 1000,
+        customByName: {
+          'Private Equity': 600 + index * 100,
+          'Real Estate': 400,
+        },
+      })),
     });
 
     const names = seriesOf(withCustom).map((s) => s.name);
-    expect(names).toContain(NET_WORTH_SERIES_NAMES.custom);
-    const customSeries = seriesOf(withCustom).find(
-      (s) => s.name === NET_WORTH_SERIES_NAMES.custom,
+    expect(names).toContain('Custom - Private Equity');
+    expect(names).toContain('Custom - Real Estate');
+    expect(names).not.toContain('Custom');
+
+    const privateEquity = seriesOf(withCustom).find(
+      (s) => s.name === 'Custom - Private Equity',
     );
-    expect(customSeries?.data?.[1]).toEqual(['2026-12-15', 1000]);
+    expect(privateEquity?.data?.[1]).toEqual(['2026-12-15', 700]);
+    const realEstate = seriesOf(withCustom).find((s) => s.name === 'Custom - Real Estate');
+    expect(realEstate?.data?.[1]).toEqual(['2026-12-15', 400]);
+  });
+
+  it('omits named custom accounts that stay at zero across the projection', () => {
+    const withZeroCustom = buildNetWorthChartOption({
+      ...projection,
+      points: projection.points.map((point) => ({
+        ...point,
+        customByName: { 'Empty Custom': 0 },
+      })),
+    });
+
+    const names = seriesOf(withZeroCustom).map((s) => s.name);
+    expect(names).toEqual([
+      NET_WORTH_SERIES_NAMES.total,
+      NET_WORTH_SERIES_NAMES.brokerage,
+      NET_WORTH_SERIES_NAMES.fixedDeposit,
+      NET_WORTH_SERIES_NAMES.cash,
+    ]);
   });
 
   it('omits the FI target marker when the target is not reached', () => {

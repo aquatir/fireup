@@ -1,6 +1,7 @@
 package com.fireup.domain.doc
 
 import com.fireup.domain.Currency
+import com.fasterxml.jackson.annotation.JsonInclude
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
@@ -127,6 +128,43 @@ class UserDocumentFixtureContractTest {
             UserDocument::class.java,
         )
         assertThat(roundTrip).isEqualTo(document)
+    }
+
+    @Test
+    fun `NON_NULL serialization omits absent optional fields`() {
+        val nonNullMapper = jacksonObjectMapper()
+            .registerModule(JavaTimeModule())
+            .setDefaultPropertyInclusion(JsonInclude.Include.NON_NULL)
+        val document = UserDocument(
+            schemaVersion = 1,
+            currency = Currency.USD,
+            assumptions = ReturnAssumptions(
+                brokerageAnnualReturn = BigDecimal("0.07"),
+                fixedDepositAnnualReturn = BigDecimal("0.0475"),
+                cashAnnualReturn = BigDecimal("0.01"),
+            ),
+            snapshots = listOf(
+                PortfolioSnapshot(
+                    date = LocalDate.of(2026, 12, 15),
+                    accounts = listOf(
+                        Cash(name = "Cash", balance = BigDecimal("1000.00")),
+                        FixedDeposit(
+                            name = "CD",
+                            principal = BigDecimal("500.00"),
+                            annualRate = BigDecimal("0.04"),
+                        ),
+                    ),
+                ),
+            ),
+            projectionSettings = null,
+        )
+
+        val tree = nonNullMapper.readTree(nonNullMapper.writeValueAsString(document))
+        val accounts = tree.path("snapshots").get(0).path("accounts")
+
+        assertThat(tree.has("projectionSettings")).isFalse()
+        assertThat(accounts.get(0).has("annualRate")).isFalse()
+        assertThat(accounts.get(1).has("maturityDate")).isFalse()
     }
 
     private fun fixtureJson(): String = Files.readString(fixturePath)

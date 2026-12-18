@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatCompactMoney, formatMoney, formatRatePercent } from './format';
+import { escapeHtml, formatCompactMoney, formatMoney, formatRatePercent } from './format';
 
 describe('formatMoney', () => {
   it('formats numeric and decimal-string amounts with two decimals', () => {
@@ -20,5 +20,13 @@ describe('formatRatePercent', () => {
     expect(formatRatePercent('0.07')).toBe('7%');
     expect(formatRatePercent('0.0475')).toBe('4.75%');
     expect(formatRatePercent('0.01')).toBe('1%');
+  });
+});
+
+describe('escapeHtml', () => {
+  it('escapes HTML special characters', () => {
+    expect(escapeHtml(`<img src=x onerror="alert('x')"> & more`)).toBe(
+      '&lt;img src=x onerror=&quot;alert(&#39;x&#39;)&quot;&gt; &amp; more',
+    );
   });
 });

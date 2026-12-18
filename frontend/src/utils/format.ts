@@ -22,3 +22,15 @@ export function formatCompactMoney(value: number, currency: Currency): string {
 export function formatRatePercent(rate: string): string {
   return `${parseFloat((Number(rate) * 100).toPrecision(4))}%`;
 }
+
+const HTML_ESCAPE_MAP: Record<string, string> = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;',
+};
+
+export function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (char) => HTML_ESCAPE_MAP[char] ?? char);
+}

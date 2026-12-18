@@ -2,7 +2,6 @@ package com.fireup
 
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
-import com.fireup.config.AppEnv
 import com.fireup.config.PriceSyncConfig
 import com.github.tomakehurst.wiremock.WireMockServer
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig
@@ -19,8 +18,6 @@ import java.net.http.HttpResponse
 @Tag("integration")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 abstract class IntegrationTestBase {
-    protected open val appEnv: AppEnv = AppEnv.DEV
-
     protected lateinit var app: App
     protected lateinit var wireMock: WireMockServer
     protected val http: HttpClient = HttpClient.newHttpClient()
@@ -34,7 +31,6 @@ abstract class IntegrationTestBase {
         wireMock.start()
         app = App.start(
             TestPostgres.appConfig(
-                env = appEnv,
                 priceSync = priceSyncConfig(),
             ),
         )

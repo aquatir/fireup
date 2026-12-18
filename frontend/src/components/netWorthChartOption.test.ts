@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LineSeriesOption } from 'echarts/charts';
 import type { ProjectionResult } from '../domain/projection';
-import { DEFAULT_CONTRIBUTION_ALLOCATION } from '../domain/projection';
 import {
   NET_WORTH_SERIES_NAMES,
   buildNetWorthChartOption,
@@ -14,7 +13,6 @@ const projection: ProjectionResult = {
   years: 2,
   fiTarget: 130000,
   fiTargetHitDate: '2027-12-15',
-  contributionAllocation: DEFAULT_CONTRIBUTION_ALLOCATION,
   points: [
     {
       date: '2024-06-01',
@@ -201,5 +199,29 @@ describe('net worth tooltip formatter', () => {
     expect(html).toContain('2027-12-15');
     expect(html).toContain('Projected');
     expect(html).toContain('$132,445.00');
+  });
+
+  it('escapes custom account names in series labels', () => {
+    const maliciousName = '<img src=x onerror=alert(1)>';
+    const option = buildNetWorthChartOption({
+      ...projection,
+      points: projection.points.map((point) => ({
+        ...point,
+        custom: 100,
+        customByName: { [maliciousName]: 100 },
+      })),
+    });
+    const formatter = tooltipFormatterOf(option);
+
+    const html = formatter([
+      {
+        seriesName: `Custom - ${maliciousName}`,
+        marker: '<span/>',
+        value: ['2024-06-01', 100],
+      },
+    ]);
+
+    expect(html).not.toContain('<img');
+    expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
   });
 });

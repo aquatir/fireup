@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fetchLatestPrice, fetchPriceOnDate, fetchTickers } from './pricesApi';
+import { fetchPriceOnDate, fetchTickers } from './pricesApi';
 
 describe('pricesApi', () => {
   afterEach(() => {
@@ -73,7 +73,6 @@ describe('pricesApi', () => {
     );
 
     await expect(fetchPriceOnDate('UNKNOWN', '2026-12-14')).resolves.toBeNull();
-    await expect(fetchLatestPrice('UNKNOWN')).resolves.toBeNull();
   });
 
   it('throws when the price endpoint responds with a server error', async () => {

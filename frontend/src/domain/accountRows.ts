@@ -1,10 +1,10 @@
-import type { Currency, PortfolioSnapshot } from '../api/userDocumentSchema';
+import type { Account, Currency, PortfolioSnapshot } from '../api/userDocumentSchema';
 import { formatMoney, formatRatePercent } from '../utils/format';
 import { aggregateSnapshot } from './projection';
 
 export interface AccountRow {
   name: string;
-  type: string;
+  type: Account['type'];
   details: string;
   value: string;
 }

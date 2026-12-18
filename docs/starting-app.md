@@ -43,7 +43,6 @@ Create an optional `.env` file in the project root to override the default confi
 | `DB_URL` | `jdbc:postgresql://localhost:5432/fireup` | JDBC connection URL for Postgres |
 | `DB_USER` | `fireup` | Postgres database user |
 | `DB_PASSWORD` | `fireup` | Postgres database password |
-| `APP_ENV` | `DEV` | Application environment (`DEV` or `PROD`). Dev-only endpoints such as `/api/prices/*` are registered only in `DEV` |
 | `PRICE_SYNC_ENABLED` | `true` | Enable or disable the background stock price sync job |
 | `PRICE_SYNC_INTERVAL_HOURS` | `1` | How often (in hours) the stock price sync job runs |
 | `TRACKED_TICKERS` | `SPY,VOO,VTI,VXUS,QQQ,QQQM,SCHD,SPMO` | Comma-separated list of stock/ETF tickers to track and backfill |

@@ -11,13 +11,6 @@ export interface ProjectionPoint {
   totalNetWorth: number;
 }
 
-/** Fractions of the monthly contribution routed to each bucket (must sum to 1). */
-export interface ContributionAllocation {
-  brokerage: number;
-  fixedDeposit: number;
-  cash: number;
-}
-
 /** Direct monthly dollar contributions routed into each bucket. */
 export interface MonthlyContributions {
   brokerage: number;
@@ -37,9 +30,7 @@ export const ZERO_MONTHLY_CONTRIBUTIONS: MonthlyContributions = {
 
 export interface ProjectionOptions {
   years?: number;
-  monthlyContribution?: number;
   fiTarget?: number;
-  contributionAllocation?: ContributionAllocation;
   monthlyContributions?: MonthlyContributions;
 }
 
@@ -49,7 +40,6 @@ export interface ProjectionResult {
   years: number;
   fiTarget: number;
   fiTargetHitDate: string | null;
-  contributionAllocation: ContributionAllocation;
   points: ProjectionPoint[];
 }
 
@@ -74,18 +64,9 @@ export function customAccountLabel(name: string): string {
 }
 
 export const DEFAULT_PROJECTION_YEARS = 30;
-export const DEFAULT_MONTHLY_CONTRIBUTION = 2500;
 export const DEFAULT_FI_TARGET = 1_500_000;
 
-/** Default strategy: most of the contribution goes to the brokerage bucket. */
-export const DEFAULT_CONTRIBUTION_ALLOCATION: ContributionAllocation = {
-  brokerage: 0.7,
-  fixedDeposit: 0.2,
-  cash: 0.1,
-};
-
 const MAX_YEARS = 100;
-const ALLOCATION_TOLERANCE = 1e-9;
 
 const round2 = (value: number): number => Math.round(value * 100) / 100;
 
@@ -303,23 +284,6 @@ function bucketTotal(state: BucketProjectionState): number {
   );
 }
 
-function validateAllocation(allocation: ContributionAllocation): void {
-  const { brokerage, fixedDeposit, cash } = allocation;
-  if (
-    !Number.isFinite(brokerage) ||
-    !Number.isFinite(fixedDeposit) ||
-    !Number.isFinite(cash) ||
-    brokerage < 0 ||
-    fixedDeposit < 0 ||
-    cash < 0
-  ) {
-    throw new RangeError('contributionAllocation fractions must be non-negative numbers');
-  }
-  if (Math.abs(brokerage + fixedDeposit + cash - 1) > ALLOCATION_TOLERANCE) {
-    throw new RangeError('contributionAllocation fractions must sum to 1');
-  }
-}
-
 function validateMonthlyContributions(contributions: MonthlyContributions): void {
   const values = [
     contributions.brokerage,
@@ -347,32 +311,18 @@ export function projectNetWorth(
   options: ProjectionOptions = {},
 ): ProjectionResult {
   const years = options.years ?? DEFAULT_PROJECTION_YEARS;
-  const monthlyContribution = options.monthlyContribution ?? DEFAULT_MONTHLY_CONTRIBUTION;
   const fiTarget = options.fiTarget ?? DEFAULT_FI_TARGET;
-  const contributionAllocation = options.contributionAllocation ?? DEFAULT_CONTRIBUTION_ALLOCATION;
-  const monthlyContributions = options.monthlyContributions;
+  const monthlyContributions = options.monthlyContributions ?? ZERO_MONTHLY_CONTRIBUTIONS;
 
   if (!Number.isInteger(years) || years < 1 || years > MAX_YEARS) {
     throw new RangeError(`years must be between 1 and ${MAX_YEARS}`);
   }
-  if (!Number.isFinite(monthlyContribution) || monthlyContribution < 0) {
-    throw new RangeError('monthlyContribution must be a non-negative number');
-  }
-  validateAllocation(contributionAllocation);
-  if (monthlyContributions) {
-    validateMonthlyContributions(monthlyContributions);
-  }
-  const brokerageMonthlyContribution = monthlyContributions
-    ? monthlyContributions.brokerage
-    : monthlyContribution * contributionAllocation.brokerage;
-  const fixedDepositMonthlyContribution = monthlyContributions
-    ? monthlyContributions.fixedDeposit
-    : monthlyContribution * contributionAllocation.fixedDeposit;
-  const cashMonthlyContribution = monthlyContributions
-    ? monthlyContributions.cash
-    : monthlyContribution * contributionAllocation.cash;
-  const explicitCustomContributions = monthlyContributions?.customMonthlyContributions;
-  const legacyCustomMonthlyContribution = monthlyContributions ? monthlyContributions.custom : 0;
+  validateMonthlyContributions(monthlyContributions);
+  const brokerageMonthlyContribution = monthlyContributions.brokerage;
+  const fixedDepositMonthlyContribution = monthlyContributions.fixedDeposit;
+  const cashMonthlyContribution = monthlyContributions.cash;
+  const explicitCustomContributions = monthlyContributions.customMonthlyContributions;
+  const legacyCustomMonthlyContribution = monthlyContributions.custom;
 
   const sortedSnapshots = sortedSnapshotsOf(document);
   if (sortedSnapshots.length === 0) {
@@ -516,7 +466,6 @@ export function projectNetWorth(
     years,
     fiTarget,
     fiTargetHitDate,
-    contributionAllocation,
     points,
   };
 }

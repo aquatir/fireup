@@ -8,7 +8,16 @@ import type {
   TooltipComponentOption,
 } from 'echarts/components';
 import { customAccountLabel, type ProjectionResult } from '../domain/projection';
-import { formatCompactMoney, formatMoney } from '../utils/format';
+import { escapeHtml, formatCompactMoney, formatMoney } from '../utils/format';
+import {
+  BROKERAGE_COLOR,
+  CASH_COLOR,
+  CUSTOM_COLORS,
+  FIXED_DEPOSIT_COLOR,
+  FI_TARGET_COLOR,
+  SEPARATOR_COLOR,
+  TOTAL_COLOR,
+} from './chartPalette';
 
 /** Option type composed from only the echarts modules registered in `EChart.tsx`. */
 export type NetWorthChartOption = ComposeOption<
@@ -19,14 +28,6 @@ export type NetWorthChartOption = ComposeOption<
   | MarkLineComponentOption
   | TooltipComponentOption
 >;
-
-const TOTAL_COLOR = '#12b886';
-const BROKERAGE_COLOR = '#228be6';
-const FIXED_DEPOSIT_COLOR = '#fd7e14';
-const CASH_COLOR = '#868e96';
-const CUSTOM_COLORS = ['#7950f2', '#9c36b5', '#ae3ec9', '#be4bdb', '#4c6ef5'];
-const SEPARATOR_COLOR = '#adb5bd';
-const FI_TARGET_COLOR = '#f59f00';
 
 export const NET_WORTH_SERIES_NAMES = {
   total: 'Total Net Worth',
@@ -192,7 +193,10 @@ export function buildNetWorthChartOption(projection: ProjectionResult): NetWorth
           : 'Actual (user-entered)';
         const rows = list
           .filter((p) => p.seriesName && p.value)
-          .map((p) => `${p.marker ?? ''} ${p.seriesName}: <b>${formatMoney(p.value?.[1] ?? 0, projection.currency)}</b>`)
+          .map(
+            (p) =>
+              `${p.marker ?? ''} ${escapeHtml(p.seriesName ?? '')}: <b>${formatMoney(p.value?.[1] ?? 0, projection.currency)}</b>`,
+          )
           .join('<br/>');
         return `${dateLabel} &middot; <i>${territory}</i><br/>${rows}`;
       },

@@ -5,6 +5,7 @@ import {
   type StockPriceResponse,
   type TrackedTicker,
 } from '../api/pricesApi';
+import { ISO_DATE_PATTERN } from '../api/userDocumentSchema';
 import type { HoldingRow } from '../domain/snapshotDraft';
 
 export interface SnapshotPricesState {
@@ -61,7 +62,7 @@ export function useSnapshotPrices(
 
   // Fetch prices on or before the snapshot date for every selected ticker.
   useEffect(() => {
-    if (!opened) {
+    if (!opened || !ISO_DATE_PATTERN.test(date)) {
       return;
     }
     const controller = new AbortController();

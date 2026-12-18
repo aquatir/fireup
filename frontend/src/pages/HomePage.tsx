@@ -9,64 +9,18 @@ import { PortfolioMetricsGrid, type Metric } from '../components/PortfolioMetric
 import { SnapshotEditorModal } from '../components/SnapshotEditorModal';
 import { accountRows, snapshotTotalValue } from '../domain/accountRows';
 import {
-  allocationTotalPercent,
-  buildAllocationEntries,
-  defaultAllocationPercents,
-  toMonthlyContributions,
-  type AllocationEntry,
-} from '../domain/allocation';
-import {
-  DEFAULT_FI_TARGET,
   DEFAULT_PROJECTION_YEARS,
   getLatestSnapshotOrNull,
   projectNetWorth,
 } from '../domain/projection';
-import { toMoneyString } from '../domain/snapshotDraft';
+import { useProjectionSettings } from '../hooks/useProjectionSettings';
 import { usePortfolioStore } from '../store/usePortfolioStore';
 import { formatMoney } from '../utils/format';
-
-interface AllocationState {
-  signature: string;
-  percents: Record<string, number>;
-  validPercents: Record<string, number>;
-}
-
-function matchingSavedAllocations(
-  activeAllocations: AllocationEntry[],
-  saved: Record<string, number> | undefined,
-): Record<string, number> | null {
-  if (!saved) {
-    return null;
-  }
-  const activeKeys = activeAllocations.map((entry) => entry.key).sort();
-  const savedKeys = Object.keys(saved).sort();
-  if (
-    activeKeys.length !== savedKeys.length ||
-    activeKeys.some((key, index) => key !== savedKeys[index])
-  ) {
-    return null;
-  }
-  const percents: Record<string, number> = {};
-  for (const entry of activeAllocations) {
-    percents[entry.key] = saved[entry.key] ?? 0;
-  }
-  return percents;
-}
 
 export function HomePage() {
   const document = usePortfolioStore((s) => s.document);
   const upsertSnapshot = usePortfolioStore((s) => s.upsertSnapshot);
   const deleteSnapshot = usePortfolioStore((s) => s.deleteSnapshot);
-  const updateProjectionSettings = usePortfolioStore((s) => s.updateProjectionSettings);
-
-  const [monthlyContribution, setMonthlyContribution] = useState(() => {
-    const saved = document.projectionSettings?.monthlyContribution;
-    return saved != null ? Number(saved) : 0;
-  });
-  const [fiTarget, setFiTarget] = useState(() => {
-    const saved = document.projectionSettings?.fiTarget;
-    return saved != null ? Number(saved) : DEFAULT_FI_TARGET;
-  });
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingSnapshot, setEditingSnapshot] = useState<PortfolioSnapshot | null>(null);
@@ -84,53 +38,17 @@ export function HomePage() {
     ? formatMoney(snapshotTotalValue(selectedSnapshot), document.currency)
     : formatMoney(0, document.currency);
 
-  const activeAllocations = useMemo(
-    () => buildAllocationEntries(latestSnapshot),
-    [latestSnapshot],
-  );
-  const allocationSignature = activeAllocations.map((entry) => entry.key).join('|');
-  const defaultsForAllocations = useMemo(
-    () => defaultAllocationPercents(activeAllocations),
-    [activeAllocations],
-  );
-  const [allocationState, setAllocationState] = useState<AllocationState>(() => {
-    const saved = matchingSavedAllocations(
-      activeAllocations,
-      document.projectionSettings?.allocations ?? undefined,
-    );
-    const percents = saved ?? defaultsForAllocations;
-    const total = allocationTotalPercent(percents, activeAllocations);
-    return {
-      signature: allocationSignature,
-      percents,
-      validPercents: total === 100 ? percents : defaultsForAllocations,
-    };
-  });
-  const effectiveAllocation = useMemo<AllocationState>(() => {
-    if (allocationState.signature === allocationSignature) {
-      return allocationState;
-    }
-    return {
-      signature: allocationSignature,
-      percents: defaultsForAllocations,
-      validPercents: defaultsForAllocations,
-    };
-  }, [allocationState, allocationSignature, defaultsForAllocations]);
-
-  const allocationTotal = allocationTotalPercent(
-    effectiveAllocation.percents,
+  const {
+    monthlyContribution,
+    fiTarget,
     activeAllocations,
-  );
-
-  const monthlyContributions = useMemo(
-    () =>
-      toMonthlyContributions(
-        monthlyContribution,
-        effectiveAllocation.validPercents,
-        activeAllocations,
-      ),
-    [monthlyContribution, effectiveAllocation.validPercents, activeAllocations],
-  );
+    allocationPercents,
+    allocationTotal,
+    monthlyContributions,
+    handleMonthlyContributionChange,
+    handleFiTargetChange,
+    handleAllocationPercentsChange,
+  } = useProjectionSettings(latestSnapshot ?? null);
 
   // Projections are computed locally in the browser.
   const projection = useMemo(
@@ -144,50 +62,6 @@ export function HomePage() {
         : null,
     [document, latestSnapshot, fiTarget, monthlyContributions],
   );
-
-  const persistProjectionSettings = (
-    nextMonthlyContribution: number,
-    nextFiTarget: number,
-    nextPercents: Record<string, number>,
-  ) => {
-    const allocations: Record<string, number> = {};
-    for (const entry of activeAllocations) {
-      const percent = nextPercents[entry.key] ?? 0;
-      allocations[entry.key] = Math.max(0, Math.min(100, Math.round(percent)));
-    }
-    updateProjectionSettings({
-      monthlyContribution: toMoneyString(nextMonthlyContribution),
-      fiTarget: toMoneyString(nextFiTarget),
-      allocations,
-    });
-  };
-
-  const handleMonthlyContributionChange = (value: number) => {
-    setMonthlyContribution(value);
-    persistProjectionSettings(value, fiTarget, effectiveAllocation.percents);
-  };
-
-  const handleFiTargetChange = (value: number) => {
-    setFiTarget(value);
-    persistProjectionSettings(monthlyContribution, value, effectiveAllocation.percents);
-  };
-
-  const handleAllocationPercentsChange = (next: Record<string, number>) => {
-    const normalized: Record<string, number> = {};
-    for (const entry of activeAllocations) {
-      normalized[entry.key] = next[entry.key] ?? 0;
-    }
-    const total = allocationTotalPercent(normalized, activeAllocations);
-    setAllocationState((current) => {
-      const base = current.signature === allocationSignature ? current : effectiveAllocation;
-      return {
-        signature: allocationSignature,
-        percents: normalized,
-        validPercents: total === 100 ? normalized : base.validPercents,
-      };
-    });
-    persistProjectionSettings(monthlyContribution, fiTarget, normalized);
-  };
 
   const latestActualPoint =
     projection?.points.find((point) => point.date === projection.projectionStartDate) ?? null;
@@ -315,7 +189,7 @@ export function HomePage() {
                   fiTarget={fiTarget}
                   onFiTargetChange={handleFiTargetChange}
                   activeAllocations={activeAllocations}
-                  allocationPercents={effectiveAllocation.percents}
+                  allocationPercents={allocationPercents}
                   onAllocationPercentsChange={handleAllocationPercentsChange}
                   allocationTotal={allocationTotal}
                   showControls

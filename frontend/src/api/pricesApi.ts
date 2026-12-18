@@ -1,7 +1,5 @@
 import { z } from 'zod';
-import { CurrencySchema } from './userDocumentSchema';
-
-const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+import { CurrencySchema, ISO_DATE_PATTERN } from './userDocumentSchema';
 
 export const TrackedTickerSchema = z.object({
   ticker: z.string().min(1),

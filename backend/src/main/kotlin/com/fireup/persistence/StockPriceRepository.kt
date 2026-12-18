@@ -50,7 +50,7 @@ class StockPriceRepository(private val jdbi: Jdbi) {
         }
 
     fun findLatestPriceDate(ticker: String): LocalDate? =
-        jdbi.withHandle<LocalDate, Exception> { handle ->
+        jdbi.withHandle<LocalDate?, Exception> { handle ->
             handle.createQuery(
                 """
                 SELECT price_date
@@ -122,7 +122,7 @@ class StockPriceRepository(private val jdbi: Jdbi) {
         }
 
     fun findPriceOnOrBefore(ticker: String, date: LocalDate): DailyPricePoint? =
-        jdbi.withHandle<DailyPricePoint, Exception> { handle ->
+        jdbi.withHandle<DailyPricePoint?, Exception> { handle ->
             handle.createQuery(
                 """
                 SELECT ticker, price_date, close_price, currency, provider
@@ -140,7 +140,7 @@ class StockPriceRepository(private val jdbi: Jdbi) {
         }
 
     fun findLatestPrice(ticker: String): DailyPricePoint? =
-        jdbi.withHandle<DailyPricePoint, Exception> { handle ->
+        jdbi.withHandle<DailyPricePoint?, Exception> { handle ->
             handle.createQuery(
                 """
                 SELECT ticker, price_date, close_price, currency, provider

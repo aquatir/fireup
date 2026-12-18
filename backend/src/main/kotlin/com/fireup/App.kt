@@ -1,5 +1,6 @@
 package com.fireup
 
+import com.fasterxml.jackson.annotation.JsonFormat
 import com.fasterxml.jackson.annotation.JsonInclude
 import com.fasterxml.jackson.databind.SerializationFeature
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule
@@ -18,6 +19,7 @@ import com.fireup.providers.StooqPriceProvider
 import com.fireup.providers.YahooFinancePriceProvider
 import io.javalin.Javalin
 import io.javalin.json.JavalinJackson
+import java.math.BigDecimal
 import java.net.http.HttpClient
 import java.time.Clock
 import java.time.Duration
@@ -44,6 +46,10 @@ class App private constructor(
                 .registerModule(JavaTimeModule())
                 .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
                 .setDefaultPropertyInclusion(JsonInclude.Include.NON_NULL)
+                .apply {
+                    configOverride(BigDecimal::class.java).format =
+                        JsonFormat.Value.forShape(JsonFormat.Shape.STRING)
+                }
 
             val repository = UserDocumentRepository(database.jdbi)
             val userDocumentService = UserDocumentService(repository, objectMapper)

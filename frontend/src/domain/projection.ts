@@ -68,7 +68,7 @@ export const DEFAULT_FI_TARGET = 1_500_000;
 
 const MAX_YEARS = 100;
 
-const round2 = (value: number): number => Math.round(value * 100) / 100;
+export const round2 = (value: number): number => Math.round(value * 100) / 100;
 
 function addYears(isoDate: string, years: number): string {
   const [year, month, day] = isoDate.split('-').map(Number);

@@ -5,14 +5,11 @@ import {
   Divider,
   Group,
   Modal,
-  NumberInput,
-  Select,
   Stack,
   Text,
   TextInput,
-  Title,
 } from '@mantine/core';
-import type { PortfolioSnapshot } from '../api/userDocumentSchema';
+import { ISO_DATE_PATTERN, type PortfolioSnapshot } from '../api/userDocumentSchema';
 import {
   clearSnapshotDraft,
   draftTargetKey,
@@ -28,7 +25,8 @@ import {
   type HoldingRow,
 } from '../domain/snapshotDraft';
 import { useSnapshotPrices } from '../hooks/useSnapshotPrices';
-import { formatMoney } from '../utils/format';
+import { AccountRowsSection } from './AccountRowsSection';
+import { BrokerageHoldingsSection } from './BrokerageHoldingsSection';
 
 interface SnapshotEditorModalProps {
   opened: boolean;
@@ -52,95 +50,7 @@ function updateRows<T extends { id: string }>(rows: T[], id: string, patch: Part
   return rows.map((row) => (row.id === id ? { ...row, ...patch } : row));
 }
 
-interface EditableAccountRow {
-  id: string;
-  name: string;
-  annualRatePercent: number | string;
-}
 
-interface AccountRowsSectionProps<T extends EditableAccountRow> {
-  title: string;
-  amountLabel: string;
-  rateLabel: string;
-  namePlaceholder: string;
-  addLabel: string;
-  rows: T[];
-  getAmount: (row: T) => number | string;
-  onNameChange: (row: T, value: string) => void;
-  onAmountChange: (row: T, value: number | string) => void;
-  onRateChange: (row: T, value: number | string) => void;
-  onRemove: (id: string) => void;
-  onAdd: () => void;
-}
-
-function AccountRowsSection<T extends EditableAccountRow>({
-  title,
-  amountLabel,
-  rateLabel,
-  namePlaceholder,
-  addLabel,
-  rows,
-  getAmount,
-  onNameChange,
-  onAmountChange,
-  onRateChange,
-  onRemove,
-  onAdd,
-}: AccountRowsSectionProps<T>) {
-  return (
-    <div>
-      <Title order={5} mb="xs">
-        {title}
-      </Title>
-      <Stack gap="sm">
-        {rows.map((row) => (
-          <Group key={row.id} align="flex-end" gap="sm" wrap="wrap">
-            <TextInput
-              label="Name"
-              placeholder={namePlaceholder}
-              value={row.name}
-              onChange={(event) => onNameChange(row, event.currentTarget.value)}
-              w={220}
-            />
-            <NumberInput
-              label={amountLabel}
-              prefix="$"
-              thousandSeparator=","
-              min={0}
-              decimalScale={2}
-              value={getAmount(row)}
-              onChange={(value) => onAmountChange(row, value)}
-              w={170}
-            />
-            <NumberInput
-              label={rateLabel}
-              suffix="%"
-              min={-100}
-              max={100}
-              decimalScale={2}
-              value={row.annualRatePercent}
-              onChange={(value) => onRateChange(row, value)}
-              w={140}
-            />
-            <Button
-              size="xs"
-              color="red"
-              variant="subtle"
-              onClick={() => onRemove(row.id)}
-            >
-              Remove
-            </Button>
-          </Group>
-        ))}
-      </Stack>
-      <Group mt="sm">
-        <Button size="xs" variant="light" onClick={onAdd}>
-          {addLabel}
-        </Button>
-      </Group>
-    </div>
-  );
-}
 
 export function SnapshotEditorModal({
   opened,
@@ -273,7 +183,7 @@ export function SnapshotEditorModal({
 
   const handleSave = () => {
     setSaveError(null);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    if (!ISO_DATE_PATTERN.test(date)) {
       setSaveError('Select a valid snapshot date.');
       return;
     }
@@ -332,110 +242,24 @@ export function SnapshotEditorModal({
           w={200}
         />
 
-        <div>
-          <Title order={5} mb="xs">
-            Brokerage Holdings
-          </Title>
-          <TextInput
-            label="Brokerage account name"
-            value={brokerageName}
-            onChange={(event) => {
-              const nextName = event.currentTarget.value;
-              setBrokerageName(nextName);
-            }}
-            mb="sm"
-          />
-          {holdings.length === 0 && (
-            <Text size="sm" c="dimmed">
-              No holdings yet. Add a ticker and specify the number of shares.
-            </Text>
-          )}
-          <Stack gap="sm">
-            {holdings.map((holding) => {
-              const valuation = valuationById.get(holding.id);
-              const priceKey = holding.ticker ? `${holding.ticker}:${date}` : null;
-              return (
-                <Group key={holding.id} align="flex-end" gap="sm" wrap="wrap">
-                  <Select
-                    label="Ticker"
-                    placeholder="Type to search"
-                    searchable
-                    nothingFoundMessage="No matching ticker"
-                    data={tickerOptions}
-                    value={holding.ticker}
-                    onChange={(value) => updateHolding(holding.id, { ticker: value })}
-                    w={170}
-                  />
-                  <NumberInput
-                    label="Shares"
-                    min={0}
-                    decimalScale={6}
-                    value={holding.shares}
-                    onChange={(value) => updateHolding(holding.id, { shares: value })}
-                    w={130}
-                  />
-                  <div style={{ minWidth: 210 }}>
-                    {valuation?.state === 'priced' && valuation.price && (
-                      <Text size="xs" c="dimmed">
-                        {formatMoney(valuation.price.closePrice, valuation.price.currency)} as of{' '}
-                        {valuation.price.priceDate}
-                      </Text>
-                    )}
-                    {valuation?.state === 'loading' && (
-                      <Text size="xs" c="dimmed">
-                        Loading price...
-                      </Text>
-                    )}
-                    {valuation?.state === 'missing' && (
-                      <Text size="xs" c="orange">
-                        No price available on or before {date}
-                      </Text>
-                    )}
-                    {valuation?.state === 'error' && priceKey && (
-                      <Text size="xs" c="red">
-                        {priceErrors[priceKey] ?? 'Unable to load price'}
-                      </Text>
-                    )}
-                    {valuation?.state === 'priced' && valuation.price && (
-                      <Text size="sm" fw={600}>
-                        {formatMoney(valuation.value, valuation.price.currency)}
-                      </Text>
-                    )}
-                  </div>
-                  <Button
-                    size="xs"
-                    color="red"
-                    variant="subtle"
-                    onClick={() =>
-                      setHoldings((prev) => prev.filter((row) => row.id !== holding.id))
-                    }
-                  >
-                    Remove
-                  </Button>
-                </Group>
-              );
-            })}
-          </Stack>
-          <Group justify="space-between" align="center" mt="sm">
-            <Button
-              size="xs"
-              variant="light"
-              onClick={() =>
-                setHoldings((prev) => [
-                  ...prev,
-                  { id: createRowId(), ticker: null, shares: 0 },
-                ])
-              }
-            >
-              + Add Holding
-            </Button>
-            {holdingsWithTicker.length > 0 && (
-              <Text size="sm" fw={600}>
-                Brokerage value: {formatMoney(brokerageBalance, 'USD')}
-              </Text>
-            )}
-          </Group>
-        </div>
+        <BrokerageHoldingsSection
+          brokerageName={brokerageName}
+          onBrokerageNameChange={setBrokerageName}
+          holdings={holdings}
+          tickerOptions={tickerOptions}
+          valuationById={valuationById}
+          priceErrors={priceErrors}
+          date={date}
+          brokerageBalance={brokerageBalance}
+          hasHoldingsWithTicker={holdingsWithTicker.length > 0}
+          onUpdateHolding={updateHolding}
+          onRemoveHolding={(id) =>
+            setHoldings((prev) => prev.filter((row) => row.id !== id))
+          }
+          onAddHolding={() =>
+            setHoldings((prev) => [...prev, { id: createRowId(), ticker: null, shares: 0 }])
+          }
+        />
 
         <Divider />
 

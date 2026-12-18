@@ -11,6 +11,7 @@
 
 ### Current Net Worth Calculator
 
+- [x] Load public prices for popular FIRE ETFs (currently supports: SPY, VOO, VTI, VXUS, QQQ, QQQM, SCHD, SPMO)
 - [ ] Add assets
 - [ ] Add liabilities
 - [ ] Calculate NAV from positions and current prices
@@ -20,6 +21,7 @@
 
 ### Net Worth Projection Calculator
 
+- [ ] Calculate expected return on 10, 30, all-time for popular FIRE tickers and project them
 - [ ] Project net worth from FI target, planned withdrawal rate, monthly contributions, and asset split
 - [ ] Add custom events to the projection (transfers between assets, paying off liabilities, inheritance, bonuses, ESOP appreciation, etc.)
 - [ ] Extrapolate projections with common market scenarios (drawdowns, recessions, historical events such as the dot-com crisis, etc.)

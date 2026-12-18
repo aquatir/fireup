@@ -16,6 +16,7 @@ data class Holding(
     JsonSubTypes.Type(value = Brokerage::class, name = "Brokerage"),
     JsonSubTypes.Type(value = FixedDeposit::class, name = "FixedDeposit"),
     JsonSubTypes.Type(value = Cash::class, name = "Cash"),
+    JsonSubTypes.Type(value = Custom::class, name = "Custom"),
 )
 sealed interface Account {
     val name: String
@@ -31,12 +32,19 @@ data class FixedDeposit(
     override val name: String,
     val principal: BigDecimal,
     val annualRate: BigDecimal,
-    val maturityDate: LocalDate,
+    val maturityDate: LocalDate? = null,
 ) : Account
 
 data class Cash(
     override val name: String,
     val balance: BigDecimal,
+    val annualRate: BigDecimal? = null,
+) : Account
+
+data class Custom(
+    override val name: String,
+    val balance: BigDecimal,
+    val annualRate: BigDecimal,
 ) : Account
 
 data class ReturnAssumptions(

@@ -7,8 +7,10 @@ import {
   DEFAULT_FI_TARGET,
   DEFAULT_MONTHLY_CONTRIBUTION,
   DEFAULT_PROJECTION_YEARS,
+  ZERO_MONTHLY_CONTRIBUTIONS,
   allocationTotalPercent,
   getLatestSnapshot,
+  getLatestSnapshotOrNull,
   projectNetWorth,
   summarizeFiTarget,
   toContributionAllocation,
@@ -29,6 +31,7 @@ describe('projectNetWorth', () => {
       brokerage: 58000,
       fixedDeposit: 20000,
       cash: 8500,
+      custom: 0,
       totalNetWorth: 86500,
     });
     expect(actual[1]?.totalNetWorth).toBe(105500);
@@ -38,6 +41,7 @@ describe('projectNetWorth', () => {
       brokerage: 84500,
       fixedDeposit: 30000,
       cash: 10500,
+      custom: 0,
       totalNetWorth: 125000,
     });
     expect(projection.projectionStartDate).toBe('2026-12-15');
@@ -148,10 +152,78 @@ describe('projectNetWorth', () => {
 
     for (const point of projection.points) {
       expect(point.totalNetWorth).toBeCloseTo(
-        Math.round((point.brokerage + point.fixedDeposit + point.cash) * 100) / 100,
+        Math.round((point.brokerage + point.fixedDeposit + point.cash + point.custom) * 100) / 100,
         10,
       );
     }
+  });
+
+  it('projects Custom accounts at their own annual growth rate', () => {
+    const customDocument = UserDocumentSchema.parse({
+      schemaVersion: 1,
+      currency: 'USD',
+      assumptions: document.assumptions,
+      snapshots: [
+        {
+          date: '2026-12-15',
+          accounts: [
+            { type: 'Custom', name: 'Private Equity', balance: '10000.00', annualRate: '0.09' },
+          ],
+        },
+      ],
+    });
+
+    const projection = projectNetWorth(customDocument, { monthlyContribution: 0, years: 1 });
+
+    expect(projection.points[0]).toMatchObject({
+      custom: 10000,
+      totalNetWorth: 10000,
+    });
+    expect(projection.points[1]).toMatchObject({
+      date: '2027-12-15',
+      custom: 10900,
+      totalNetWorth: 10900,
+    });
+  });
+
+  it('compounds each FixedDeposit at its own annualRate', () => {
+    const depositDocument = UserDocumentSchema.parse({
+      schemaVersion: 1,
+      currency: 'USD',
+      assumptions: document.assumptions,
+      snapshots: [
+        {
+          date: '2026-12-15',
+          accounts: [
+            { type: 'FixedDeposit', name: 'Low Yield', principal: '10000.00', annualRate: '0.04' },
+            { type: 'FixedDeposit', name: 'High Yield', principal: '10000.00', annualRate: '0.06' },
+          ],
+        },
+      ],
+    });
+
+    const projection = projectNetWorth(depositDocument, { monthlyContribution: 0, years: 1 });
+
+    // 10,000 * 1.04 + 10,000 * 1.06 = 21,000
+    expect(projection.points[1]?.fixedDeposit).toBe(21000);
+  });
+
+  it('uses a Cash account annualRate when provided instead of the document assumption', () => {
+    const cashDocument = UserDocumentSchema.parse({
+      schemaVersion: 1,
+      currency: 'USD',
+      assumptions: document.assumptions,
+      snapshots: [
+        {
+          date: '2026-12-15',
+          accounts: [{ type: 'Cash', name: 'HYSA', balance: '10000.00', annualRate: '0.05' }],
+        },
+      ],
+    });
+
+    const projection = projectNetWorth(cashDocument, { monthlyContribution: 0, years: 1 });
+
+    expect(projection.points[1]?.cash).toBe(10500);
   });
 
   it('reports the FI target hit date, including when the current portfolio already exceeds it', () => {
@@ -179,6 +251,84 @@ describe('projectNetWorth', () => {
     expect(() => projectNetWorth(document, { years: 101 })).toThrow(RangeError);
     expect(() => projectNetWorth(document, { monthlyContribution: -1 })).toThrow(RangeError);
   });
+
+  it('routes direct monthly dollar contributions to each bucket, including custom', () => {
+    const customDocument = UserDocumentSchema.parse({
+      schemaVersion: 1,
+      currency: 'USD',
+      assumptions: document.assumptions,
+      snapshots: [
+        {
+          date: '2026-12-15',
+          accounts: [
+            {
+              type: 'Brokerage',
+              name: 'Brokerage',
+              balance: '10000.00',
+              holdings: [{ ticker: 'VOO', shares: '10' }],
+            },
+            {
+              type: 'Custom',
+              name: 'Private Equity',
+              balance: '1000.00',
+              annualRate: '0.09',
+            },
+          ],
+        },
+      ],
+    });
+
+    const projection = projectNetWorth(customDocument, {
+      years: 1,
+      monthlyContributions: {
+        brokerage: 100,
+        fixedDeposit: 200,
+        cash: 300,
+        custom: 400,
+      },
+    });
+
+    const firstProjected = projection.points[1];
+    expect(firstProjected?.date).toBe('2027-12-15');
+    expect(firstProjected?.custom ?? 0).toBeGreaterThan(5800);
+    expect(firstProjected?.fixedDeposit ?? 0).toBeGreaterThan(2400);
+    expect(firstProjected?.cash ?? 0).toBeGreaterThan(3600);
+  });
+
+  it('keeps buckets at zero when there are no holdings and no contributions', () => {
+    const emptyBucketDocument = UserDocumentSchema.parse({
+      schemaVersion: 1,
+      currency: 'USD',
+      assumptions: document.assumptions,
+      snapshots: [
+        {
+          date: '2026-12-15',
+          accounts: [{ type: 'Cash', name: 'Cash', balance: '1000.00' }],
+        },
+      ],
+    });
+
+    const projection = projectNetWorth(emptyBucketDocument, {
+      years: 1,
+      monthlyContributions: ZERO_MONTHLY_CONTRIBUTIONS,
+    });
+
+    const firstProjected = projection.points[1];
+    expect(firstProjected).toMatchObject({
+      brokerage: 0,
+      fixedDeposit: 0,
+      custom: 0,
+    });
+    expect(firstProjected?.cash).toBeGreaterThan(1000);
+  });
+
+  it('rejects negative direct monthly contributions', () => {
+    expect(() =>
+      projectNetWorth(document, {
+        monthlyContributions: { brokerage: -1, fixedDeposit: 0, cash: 0, custom: 0 },
+      }),
+    ).toThrow(RangeError);
+  });
 });
 
 describe('getLatestSnapshot', () => {
@@ -193,6 +343,11 @@ describe('getLatestSnapshot', () => {
 
   it('throws when the document has no snapshots', () => {
     expect(() => getLatestSnapshot({ ...document, snapshots: [] })).toThrow(RangeError);
+  });
+
+  it('returns null from getLatestSnapshotOrNull when the document has no snapshots', () => {
+    expect(getLatestSnapshotOrNull({ ...document, snapshots: [] })).toBeNull();
+    expect(getLatestSnapshotOrNull(document)?.date).toBe('2026-12-15');
   });
 });
 
@@ -233,6 +388,7 @@ describe('summarizeFiTarget', () => {
         brokerage: 90415,
         fixedDeposit: 31425,
         cash: 10605,
+        custom: 0,
         totalNetWorth: 132445,
       },
     });

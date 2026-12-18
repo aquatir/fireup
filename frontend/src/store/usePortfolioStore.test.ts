@@ -1,0 +1,133 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PortfolioSnapshot, UserDocument } from '../api/userDocumentSchema';
+import {
+  PORTFOLIO_STORAGE_KEY,
+  createEmptyDocument,
+  loadDocumentFromStorage,
+  saveDocumentToStorage,
+  usePortfolioStore,
+} from './usePortfolioStore';
+
+function createMemoryStorage(): Storage {
+  const store = new Map<string, string>();
+  return {
+    get length() {
+      return store.size;
+    },
+    clear: () => store.clear(),
+    getItem: (key) => store.get(key) ?? null,
+    key: (index) => Array.from(store.keys())[index] ?? null,
+    removeItem: (key) => {
+      store.delete(key);
+    },
+    setItem: (key, value) => {
+      store.set(key, value);
+    },
+  };
+}
+
+const storedDocument: UserDocument = {
+  schemaVersion: 1,
+  currency: 'USD',
+  assumptions: {
+    brokerageAnnualReturn: '0.07',
+    fixedDepositAnnualReturn: '0.0475',
+    cashAnnualReturn: '0.01',
+  },
+  snapshots: [
+    {
+      date: '2026-12-15',
+      accounts: [
+        {
+          type: 'Brokerage',
+          name: 'Vanguard Brokerage',
+          balance: '84500.00',
+          holdings: [{ ticker: 'VOO', shares: '120' }],
+        },
+      ],
+    },
+  ],
+};
+
+const newSnapshot: PortfolioSnapshot = {
+  date: '2026-12-18',
+  accounts: [
+    {
+      type: 'Brokerage',
+      name: 'Vanguard Brokerage',
+      balance: '90000.00',
+      holdings: [{ ticker: 'VOO', shares: '160' }],
+    },
+    {
+      type: 'Custom',
+      name: 'Private Equity',
+      balance: '12000.00',
+      annualRate: '0.09',
+    },
+  ],
+};
+
+describe('usePortfolioStore', () => {
+  beforeEach(() => {
+    vi.stubGlobal('localStorage', createMemoryStorage());
+    usePortfolioStore.setState({ document: createEmptyDocument() });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('starts with an empty document when storage is empty or corrupt', () => {
+    expect(loadDocumentFromStorage()).toEqual(createEmptyDocument());
+    expect(loadDocumentFromStorage().snapshots).toEqual([]);
+
+    localStorage.setItem(PORTFOLIO_STORAGE_KEY, '{not-json');
+    expect(loadDocumentFromStorage()).toEqual(createEmptyDocument());
+
+    localStorage.setItem(PORTFOLIO_STORAGE_KEY, JSON.stringify({ schemaVersion: 99 }));
+    expect(loadDocumentFromStorage()).toEqual(createEmptyDocument());
+  });
+
+  it('loads a valid persisted document from localStorage', () => {
+    saveDocumentToStorage(storedDocument);
+
+    const loaded = loadDocumentFromStorage();
+    expect(loaded).toEqual(storedDocument);
+    expect(loaded.snapshots).toHaveLength(1);
+  });
+
+  it('inserts a new snapshot and keeps snapshots sorted by date', () => {
+    usePortfolioStore.setState({ document: storedDocument });
+    usePortfolioStore.getState().upsertSnapshot(newSnapshot);
+
+    const snapshots = usePortfolioStore.getState().document.snapshots;
+    expect(snapshots.map((s) => s.date)).toEqual(['2026-12-15', '2026-12-18']);
+
+    const persisted = JSON.parse(localStorage.getItem(PORTFOLIO_STORAGE_KEY) ?? '{}');
+    expect(persisted.snapshots).toHaveLength(2);
+  });
+
+  it('replaces an existing snapshot with the same date', () => {
+    usePortfolioStore.setState({ document: storedDocument });
+    usePortfolioStore.getState().upsertSnapshot({
+      date: '2026-12-15',
+      accounts: [{ type: 'Cash', name: 'Only Cash', balance: '500.00' }],
+    });
+
+    const snapshots = usePortfolioStore.getState().document.snapshots;
+    expect(snapshots).toHaveLength(1);
+    expect(snapshots[0]?.accounts).toEqual([
+      { type: 'Cash', name: 'Only Cash', balance: '500.00' },
+    ]);
+  });
+
+  it('deletes snapshots, including the last remaining one', () => {
+    usePortfolioStore.setState({ document: storedDocument });
+    usePortfolioStore.getState().deleteSnapshot('2026-12-15');
+
+    expect(usePortfolioStore.getState().document.snapshots).toEqual([]);
+    expect(JSON.parse(localStorage.getItem(PORTFOLIO_STORAGE_KEY) ?? '{}').snapshots).toEqual(
+      [],
+    );
+  });
+});

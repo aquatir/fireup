@@ -46,6 +46,15 @@ data class LatestStockPriceResponse(
     val provider: PriceProvider,
 )
 
+data class TrackedTickerResponse(
+    val ticker: String,
+    val currency: Currency,
+)
+
+data class TrackedTickersListResponse(
+    val tickers: List<TrackedTickerResponse>,
+)
+
 private data class ErrorResponse(val error: String)
 
 class ApiRoutes(
@@ -67,12 +76,17 @@ class ApiRoutes(
             ctx.json(UserDocumentsListResponse(items))
         }
 
-        if (env == AppEnv.DEV) {
-            registerDevPriceRoutes(routes)
-        }
+        registerPriceRoutes(routes)
     }
 
-    private fun registerDevPriceRoutes(routes: RoutesConfig) {
+    private fun registerPriceRoutes(routes: RoutesConfig) {
+        routes.get("/api/tickers") { ctx ->
+            val tickers = stockPriceRepository.findActiveTickers().map {
+                TrackedTickerResponse(ticker = it.ticker, currency = it.currency)
+            }
+            ctx.json(TrackedTickersListResponse(tickers))
+        }
+
         routes.get("/api/prices/{ticker}/latest") { ctx ->
             val ticker = ctx.pathParam("ticker").uppercase()
             val latest = stockPriceRepository.findLatestPrice(ticker)
@@ -81,6 +95,24 @@ class ApiRoutes(
                 ctx.json(ErrorResponse("No prices found for ticker $ticker"))
             } else {
                 ctx.json(latest.toLatestResponse())
+            }
+        }
+
+        routes.get("/api/prices/{ticker}/on/{date}") { ctx ->
+            val ticker = ctx.pathParam("ticker").uppercase()
+            val date = try {
+                LocalDate.parse(ctx.pathParam("date"))
+            } catch (e: DateTimeParseException) {
+                ctx.status(400)
+                ctx.json(ErrorResponse("Invalid date: ${e.parsedString}"))
+                return@get
+            }
+            val price = stockPriceRepository.findPriceOnOrBefore(ticker, date)
+            if (price == null) {
+                ctx.status(404)
+                ctx.json(ErrorResponse("No price found for ticker $ticker on or before $date"))
+            } else {
+                ctx.json(price.toLatestResponse())
             }
         }
 

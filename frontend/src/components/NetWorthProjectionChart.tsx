@@ -1,43 +1,40 @@
 import { useMemo } from 'react';
 import { Alert, Badge, Card, Group, List, Text, Title } from '@mantine/core';
-import type { ReturnAssumptions } from '../api/userDocumentSchema';
-import {
-  summarizeFiTarget,
-  type ContributionAllocationPercents,
-  type ProjectionResult,
-} from '../domain/projection';
-import { formatMoney, formatRatePercent } from '../utils/format';
+import type { AllocationEntry } from '../domain/allocation';
+import { summarizeFiTarget, type ProjectionResult } from '../domain/projection';
+import { formatMoney } from '../utils/format';
 import { EChart } from './EChart';
 import { buildNetWorthChartOption } from './netWorthChartOption';
 import { ProjectionControls } from './ProjectionControls';
 
 interface NetWorthProjectionChartProps {
   projection: ProjectionResult;
-  assumptions: ReturnAssumptions;
   monthlyContribution: number;
   onMonthlyContributionChange: (value: number) => void;
   fiTarget: number;
   onFiTargetChange: (value: number) => void;
-  allocationPercents: ContributionAllocationPercents;
-  onAllocationPercentsChange: (allocation: ContributionAllocationPercents) => void;
+  activeAllocations: AllocationEntry[];
+  allocationPercents: Record<string, number>;
+  onAllocationPercentsChange: (next: Record<string, number>) => void;
   allocationTotal: number;
+  showControls?: boolean;
 }
 
 export function NetWorthProjectionChart({
   projection,
-  assumptions,
   monthlyContribution,
   onMonthlyContributionChange,
   fiTarget,
   onFiTargetChange,
+  activeAllocations,
   allocationPercents,
   onAllocationPercentsChange,
   allocationTotal,
+  showControls = true,
 }: NetWorthProjectionChartProps) {
   const option = useMemo(() => buildNetWorthChartOption(projection), [projection]);
   const fiSummary = useMemo(() => summarizeFiTarget(projection), [projection]);
 
-  const activeSplit = projection.contributionAllocation;
   const lastPoint = projection.points[projection.points.length - 1];
 
   const fiStatus = projection.fiTargetHitDate
@@ -50,14 +47,7 @@ export function NetWorthProjectionChart({
         <div>
           <Title order={4}>Net Worth Projection</Title>
           <Text size="sm" c="dimmed">
-            Computed locally in your browser &mdash; no financial data leaves this device.
-            User-entered snapshots, then assumed annual returns: Brokerage{' '}
-            {formatRatePercent(assumptions.brokerageAnnualReturn)} &middot; Fixed Deposit{' '}
-            {formatRatePercent(assumptions.fixedDepositAnnualReturn)} &middot; Cash{' '}
-            {formatRatePercent(assumptions.cashAnnualReturn)}. Contribution split: Brokerage{' '}
-            {Math.round(activeSplit.brokerage * 100)}% &middot; Fixed Deposit{' '}
-            {Math.round(activeSplit.fixedDeposit * 100)}% &middot; Cash{' '}
-            {Math.round(activeSplit.cash * 100)}%
+            Projected net worth based on your latest snapshot and configured yields.
           </Text>
         </div>
         <Badge variant="light" color={projection.fiTargetHitDate ? 'teal' : 'gray'}>
@@ -65,15 +55,18 @@ export function NetWorthProjectionChart({
         </Badge>
       </Group>
 
-      <ProjectionControls
-        monthlyContribution={monthlyContribution}
-        onMonthlyContributionChange={onMonthlyContributionChange}
-        fiTarget={fiTarget}
-        onFiTargetChange={onFiTargetChange}
-        allocationPercents={allocationPercents}
-        onAllocationPercentsChange={onAllocationPercentsChange}
-        allocationTotal={allocationTotal}
-      />
+      {showControls && (
+        <ProjectionControls
+          monthlyContribution={monthlyContribution}
+          onMonthlyContributionChange={onMonthlyContributionChange}
+          fiTarget={fiTarget}
+          onFiTargetChange={onFiTargetChange}
+          activeAllocations={activeAllocations}
+          allocationPercents={allocationPercents}
+          onAllocationPercentsChange={onAllocationPercentsChange}
+          allocationTotal={allocationTotal}
+        />
+      )}
 
       <EChart option={option} height={380} />
 
@@ -93,13 +86,26 @@ export function NetWorthProjectionChart({
             </Text>
           </Text>
           <List size="sm" withPadding mt={4}>
-            <List.Item>
-              Brokerage: {formatMoney(fiSummary.balances.brokerage, projection.currency)}
-            </List.Item>
-            <List.Item>
-              Fixed Deposit: {formatMoney(fiSummary.balances.fixedDeposit, projection.currency)}
-            </List.Item>
-            <List.Item>Cash: {formatMoney(fiSummary.balances.cash, projection.currency)}</List.Item>
+            {fiSummary.balances.brokerage > 0 && (
+              <List.Item>
+                Brokerage: {formatMoney(fiSummary.balances.brokerage, projection.currency)}
+              </List.Item>
+            )}
+            {fiSummary.balances.fixedDeposit > 0 && (
+              <List.Item>
+                Fixed Deposit: {formatMoney(fiSummary.balances.fixedDeposit, projection.currency)}
+              </List.Item>
+            )}
+            {fiSummary.balances.cash > 0 && (
+              <List.Item>
+                Cash: {formatMoney(fiSummary.balances.cash, projection.currency)}
+              </List.Item>
+            )}
+            {fiSummary.balances.custom > 0 && (
+              <List.Item>
+                Custom: {formatMoney(fiSummary.balances.custom, projection.currency)}
+              </List.Item>
+            )}
           </List>
         </Alert>
       ) : (

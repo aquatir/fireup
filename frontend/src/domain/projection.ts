@@ -6,6 +6,7 @@ export interface ProjectionPoint {
   brokerage: number;
   fixedDeposit: number;
   cash: number;
+  custom: number;
   totalNetWorth: number;
 }
 
@@ -23,11 +24,27 @@ export interface ContributionAllocationPercents {
   cash: number;
 }
 
+/** Direct monthly dollar contributions routed into each bucket. */
+export interface MonthlyContributions {
+  brokerage: number;
+  fixedDeposit: number;
+  cash: number;
+  custom: number;
+}
+
+export const ZERO_MONTHLY_CONTRIBUTIONS: MonthlyContributions = {
+  brokerage: 0,
+  fixedDeposit: 0,
+  cash: 0,
+  custom: 0,
+};
+
 export interface ProjectionOptions {
   years?: number;
   monthlyContribution?: number;
   fiTarget?: number;
   contributionAllocation?: ContributionAllocation;
+  monthlyContributions?: MonthlyContributions;
 }
 
 export interface ProjectionResult {
@@ -50,6 +67,7 @@ export interface FiTargetSummary {
     brokerage: number;
     fixedDeposit: number;
     cash: number;
+    custom: number;
     totalNetWorth: number;
   } | null;
 }
@@ -127,14 +145,21 @@ export function getLatestSnapshot(document: UserDocument): PortfolioSnapshot {
   return latest;
 }
 
+/** The most recent user-entered snapshot, or `null` when the document has none yet. */
+export function getLatestSnapshotOrNull(document: UserDocument): PortfolioSnapshot | null {
+  const sortedSnapshots = sortedSnapshotsOf(document);
+  return sortedSnapshots[sortedSnapshots.length - 1] ?? null;
+}
+
 interface BucketBalances {
   brokerage: number;
   fixedDeposit: number;
   cash: number;
+  custom: number;
 }
 
 function aggregateSnapshot(snapshot: UserDocument['snapshots'][number]): BucketBalances {
-  const buckets: BucketBalances = { brokerage: 0, fixedDeposit: 0, cash: 0 };
+  const buckets: BucketBalances = { brokerage: 0, fixedDeposit: 0, cash: 0, custom: 0 };
   for (const account of snapshot.accounts) {
     switch (account.type) {
       case 'Brokerage':
@@ -146,12 +171,16 @@ function aggregateSnapshot(snapshot: UserDocument['snapshots'][number]): BucketB
       case 'Cash':
         buckets.cash += Number(account.balance);
         break;
+      case 'Custom':
+        buckets.custom += Number(account.balance);
+        break;
     }
   }
   return {
     brokerage: round2(buckets.brokerage),
     fixedDeposit: round2(buckets.fixedDeposit),
     cash: round2(buckets.cash),
+    custom: round2(buckets.custom),
   };
 }
 
@@ -162,7 +191,10 @@ function toPoint(buckets: BucketBalances, date: string, isProjected: boolean): P
     brokerage: buckets.brokerage,
     fixedDeposit: buckets.fixedDeposit,
     cash: buckets.cash,
-    totalNetWorth: round2(buckets.brokerage + buckets.fixedDeposit + buckets.cash),
+    custom: buckets.custom,
+    totalNetWorth: round2(
+      buckets.brokerage + buckets.fixedDeposit + buckets.cash + buckets.custom,
+    ),
   };
 }
 
@@ -179,6 +211,96 @@ function compoundMonths(
     result = result * (1 + monthlyRate) + monthlyContribution;
   }
   return result;
+}
+
+interface RatePosition {
+  balance: number;
+  annualRate: number;
+}
+
+interface BucketProjectionState {
+  positions: RatePosition[];
+  contributionBalance: number;
+  contributionRate: number;
+}
+
+function weightedAverageRate(positions: RatePosition[], fallbackRate: number): number {
+  if (positions.length === 0) {
+    return fallbackRate;
+  }
+  const totalBalance = positions.reduce((sum, position) => sum + position.balance, 0);
+  if (totalBalance <= 0) {
+    return positions[0]!.annualRate;
+  }
+  return (
+    positions.reduce((sum, position) => sum + position.annualRate * position.balance, 0) /
+    totalBalance
+  );
+}
+
+function createBucketState(
+  positions: RatePosition[],
+  fallbackContributionRate: number,
+  initialBucketBalance: number,
+): BucketProjectionState {
+  const firstRate = positions[0]?.annualRate;
+  const uniformRate =
+    positions.length > 0 && positions.every((position) => position.annualRate === firstRate);
+  const normalizedPositions: RatePosition[] =
+    uniformRate && firstRate !== undefined
+      ? [{ balance: initialBucketBalance, annualRate: firstRate }]
+      : positions;
+  return {
+    positions: normalizedPositions,
+    contributionBalance: 0,
+    contributionRate: weightedAverageRate(normalizedPositions, fallbackContributionRate),
+  };
+}
+
+function stepBucket(
+  state: BucketProjectionState,
+  monthlyContribution: number,
+  months: number,
+): BucketProjectionState {
+  const allRatesEqual =
+    state.positions.length > 0 &&
+    state.positions.every((position) => position.annualRate === state.contributionRate);
+  if (allRatesEqual) {
+    const combined =
+      state.positions.reduce((sum, position) => sum + position.balance, 0) +
+      state.contributionBalance;
+    const stepped = compoundMonths(
+      combined,
+      state.contributionRate,
+      monthlyContribution,
+      months,
+    );
+    return {
+      positions: [{ balance: stepped, annualRate: state.contributionRate }],
+      contributionBalance: 0,
+      contributionRate: state.contributionRate,
+    };
+  }
+  return {
+    positions: state.positions.map((position) => ({
+      balance: compoundMonths(position.balance, position.annualRate, 0, months),
+      annualRate: position.annualRate,
+    })),
+    contributionBalance: compoundMonths(
+      state.contributionBalance,
+      state.contributionRate,
+      monthlyContribution,
+      months,
+    ),
+    contributionRate: state.contributionRate,
+  };
+}
+
+function bucketTotal(state: BucketProjectionState): number {
+  return (
+    state.positions.reduce((sum, position) => sum + position.balance, 0) +
+    state.contributionBalance
+  );
 }
 
 function validateAllocation(allocation: ContributionAllocation): void {
@@ -198,13 +320,21 @@ function validateAllocation(allocation: ContributionAllocation): void {
   }
 }
 
+function validateMonthlyContributions(contributions: MonthlyContributions): void {
+  const values = [contributions.brokerage, contributions.fixedDeposit, contributions.cash, contributions.custom];
+  for (const value of values) {
+    if (!Number.isFinite(value) || value < 0) {
+      throw new RangeError('monthlyContributions must be non-negative numbers');
+    }
+  }
+}
+
 /**
  * Deterministic net worth projection computed entirely in the browser.
  *
  * Historical snapshots are user-entered facts (`isProjected: false`). Everything after the
  * last snapshot is projection territory (`isProjected: true`), driven purely by the document's
- * assumed annual returns plus the (editable) monthly contribution, which is split across the
- * three buckets according to `contributionAllocation` and added at the end of every month.
+ * assumed annual returns plus editable monthly contributions added at the end of every month.
  */
 export function projectNetWorth(
   document: UserDocument,
@@ -214,6 +344,7 @@ export function projectNetWorth(
   const monthlyContribution = options.monthlyContribution ?? DEFAULT_MONTHLY_CONTRIBUTION;
   const fiTarget = options.fiTarget ?? DEFAULT_FI_TARGET;
   const contributionAllocation = options.contributionAllocation ?? DEFAULT_CONTRIBUTION_ALLOCATION;
+  const monthlyContributions = options.monthlyContributions;
 
   if (!Number.isInteger(years) || years < 1 || years > MAX_YEARS) {
     throw new RangeError(`years must be between 1 and ${MAX_YEARS}`);
@@ -222,6 +353,19 @@ export function projectNetWorth(
     throw new RangeError('monthlyContribution must be a non-negative number');
   }
   validateAllocation(contributionAllocation);
+  if (monthlyContributions) {
+    validateMonthlyContributions(monthlyContributions);
+  }
+  const brokerageMonthlyContribution = monthlyContributions
+    ? monthlyContributions.brokerage
+    : monthlyContribution * contributionAllocation.brokerage;
+  const fixedDepositMonthlyContribution = monthlyContributions
+    ? monthlyContributions.fixedDeposit
+    : monthlyContribution * contributionAllocation.fixedDeposit;
+  const cashMonthlyContribution = monthlyContributions
+    ? monthlyContributions.cash
+    : monthlyContribution * contributionAllocation.cash;
+  const customMonthlyContribution = monthlyContributions ? monthlyContributions.custom : 0;
 
   const sortedSnapshots = sortedSnapshotsOf(document);
   if (sortedSnapshots.length === 0) {
@@ -235,33 +379,65 @@ export function projectNetWorth(
   const latestSnapshot = sortedSnapshots[sortedSnapshots.length - 1]!;
   const projectionStartDate = latestSnapshot.date;
   const assumptions: ReturnAssumptions = document.assumptions;
-  let balances = aggregateSnapshot(latestSnapshot);
+  const latestBuckets = aggregateSnapshot(latestSnapshot);
+
+  const fixedDepositPositions: RatePosition[] = [];
+  const cashPositions: RatePosition[] = [];
+  const customPositions: RatePosition[] = [];
+  for (const account of latestSnapshot.accounts) {
+    switch (account.type) {
+      case 'Brokerage':
+        break;
+      case 'FixedDeposit':
+        fixedDepositPositions.push({
+          balance: Number(account.principal),
+          annualRate: Number(account.annualRate),
+        });
+        break;
+      case 'Cash':
+        cashPositions.push({
+          balance: Number(account.balance),
+          annualRate: Number(account.annualRate ?? assumptions.cashAnnualReturn),
+        });
+        break;
+      case 'Custom':
+        customPositions.push({
+          balance: Number(account.balance),
+          annualRate: Number(account.annualRate),
+        });
+        break;
+    }
+  }
+
+  let brokerage = latestBuckets.brokerage;
+  let fixedDepositState = createBucketState(
+    fixedDepositPositions,
+    Number(assumptions.fixedDepositAnnualReturn),
+    latestBuckets.fixedDeposit,
+  );
+  let cashState = createBucketState(
+    cashPositions,
+    Number(assumptions.cashAnnualReturn),
+    latestBuckets.cash,
+  );
+  let customState = createBucketState(customPositions, 0, latestBuckets.custom);
 
   for (let year = 1; year <= years; year += 1) {
-    balances = {
-      brokerage: compoundMonths(
-        balances.brokerage,
-        Number(assumptions.brokerageAnnualReturn),
-        monthlyContribution * contributionAllocation.brokerage,
-        12,
-      ),
-      fixedDeposit: compoundMonths(
-        balances.fixedDeposit,
-        Number(assumptions.fixedDepositAnnualReturn),
-        monthlyContribution * contributionAllocation.fixedDeposit,
-        12,
-      ),
-      cash: compoundMonths(
-        balances.cash,
-        Number(assumptions.cashAnnualReturn),
-        monthlyContribution * contributionAllocation.cash,
-        12,
-      ),
-    };
+    brokerage = compoundMonths(
+      brokerage,
+      Number(assumptions.brokerageAnnualReturn),
+      brokerageMonthlyContribution,
+      12,
+    );
+    fixedDepositState = stepBucket(fixedDepositState, fixedDepositMonthlyContribution, 12);
+    cashState = stepBucket(cashState, cashMonthlyContribution, 12);
+    customState = stepBucket(customState, customMonthlyContribution, 12);
+
     const rounded = {
-      brokerage: round2(balances.brokerage),
-      fixedDeposit: round2(balances.fixedDeposit),
-      cash: round2(balances.cash),
+      brokerage: round2(brokerage),
+      fixedDeposit: round2(bucketTotal(fixedDepositState)),
+      cash: round2(bucketTotal(cashState)),
+      custom: round2(bucketTotal(customState)),
     };
     points.push(toPoint(rounded, addYears(projectionStartDate, year), true));
   }
@@ -312,6 +488,7 @@ export function summarizeFiTarget(
       brokerage: hitPoint.brokerage,
       fixedDeposit: hitPoint.fixedDeposit,
       cash: hitPoint.cash,
+      custom: hitPoint.custom,
       totalNetWorth: hitPoint.totalNetWorth,
     },
   };

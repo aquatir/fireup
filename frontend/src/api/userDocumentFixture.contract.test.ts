@@ -33,4 +33,44 @@ describe('sample-user-document fixture contract', () => {
 
     expect(() => UserDocumentSchema.parse(invalid)).toThrow();
   });
+
+  it('accepts Custom accounts, undated FixedDeposits, and Cash yields', () => {
+    const document = UserDocumentSchema.parse({
+      schemaVersion: 1,
+      currency: 'USD',
+      assumptions: {
+        brokerageAnnualReturn: '0.07',
+        fixedDepositAnnualReturn: '0.0475',
+        cashAnnualReturn: '0.01',
+      },
+      snapshots: [
+        {
+          date: '2026-12-15',
+          accounts: [
+            {
+              type: 'FixedDeposit',
+              name: 'Permanent Deposit',
+              principal: '10000.00',
+              annualRate: '0.04',
+            },
+            {
+              type: 'Cash',
+              name: 'High Yield Cash',
+              balance: '5000.00',
+              annualRate: '0.035',
+            },
+            {
+              type: 'Custom',
+              name: 'Private Equity',
+              balance: '15000.00',
+              annualRate: '0.09',
+            },
+          ],
+        },
+      ],
+    });
+
+    const accounts = document.snapshots[0]?.accounts ?? [];
+    expect(accounts.map((a) => a.type)).toEqual(['FixedDeposit', 'Cash', 'Custom']);
+  });
 });

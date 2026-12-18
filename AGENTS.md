@@ -9,6 +9,7 @@
 
 - Plans may be implemented by a smaller, faster coding model.
 - Every plan must be self-contained and concrete: specify exact file paths, package/class/function signatures, key dependency coordinates and API/config gotchas, JSON/SQL contracts, and exact verification commands with expected outputs so the implementing model does not need to guess.
+- Always expand plans as much as possible assuming a weaker model will implement them: spell out every step, exact code/signature/JSON shape, edge cases, and verification commands instead of leaving details implicit.
 - When executing a plan, first save the plan into the ignored folder `.agents/plan` with a name formatted as `yyyy-mm-dd-hh:mm-%short-description%.md`, for example `2026-12-13-14:30-initial-backend-setup.md`.
 
 ## Backend

@@ -12,18 +12,22 @@ import {
   TextInput,
   Title,
 } from '@mantine/core';
+import type { PortfolioSnapshot } from '../api/userDocumentSchema';
 import {
-  PortfolioSnapshotSchema,
-  type Account,
-  type BrokerageAccount,
-  type PortfolioSnapshot,
-} from '../api/userDocumentSchema';
-import { fetchPriceOnDate, fetchTickers, type StockPriceResponse, type TrackedTicker } from '../api/pricesApi';
+  fetchPriceOnDate,
+  fetchTickers,
+  type StockPriceResponse,
+  type TrackedTicker,
+} from '../api/pricesApi';
 import {
   clearSnapshotDraft,
   draftTargetKey,
+  draftToSnapshot,
   loadSnapshotDraft,
+  numericValue,
   saveSnapshotDraft,
+  snapshotToDraft,
+  valuateHoldings,
   type CashRow,
   type CustomRow,
   type FixedDepositRow,
@@ -45,27 +49,102 @@ function createRowId(): string {
   return `row-${Date.now().toString(36)}-${rowIdCounter}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-function numericValue(value: unknown): number {
-  return typeof value === 'number' && Number.isFinite(value) ? value : 0;
-}
-
-function toMoneyString(value: unknown): string {
-  const numeric = Math.max(0, numericValue(value));
-  return numeric.toFixed(2);
-}
-
-function toSharesString(value: unknown): string {
-  const numeric = Math.max(0, numericValue(value));
-  return numeric.toFixed(6).replace(/\.?0+$/, '') || '0';
-}
-
-function percentToRateString(value: unknown): string {
-  const numeric = Math.min(100, Math.max(-100, numericValue(value)));
-  return (numeric / 100).toFixed(6).replace(/\.?0+$/, '') || '0';
-}
-
 function todayIsoDate(): string {
   return new Date().toISOString().slice(0, 10);
+}
+
+function updateRows<T extends { id: string }>(rows: T[], id: string, patch: Partial<T>): T[] {
+  return rows.map((row) => (row.id === id ? { ...row, ...patch } : row));
+}
+
+interface EditableAccountRow {
+  id: string;
+  name: string;
+  annualRatePercent: number | string;
+}
+
+interface AccountRowsSectionProps<T extends EditableAccountRow> {
+  title: string;
+  amountLabel: string;
+  rateLabel: string;
+  namePlaceholder: string;
+  addLabel: string;
+  rows: T[];
+  getAmount: (row: T) => number | string;
+  onNameChange: (row: T, value: string) => void;
+  onAmountChange: (row: T, value: number | string) => void;
+  onRateChange: (row: T, value: number | string) => void;
+  onRemove: (id: string) => void;
+  onAdd: () => void;
+}
+
+function AccountRowsSection<T extends EditableAccountRow>({
+  title,
+  amountLabel,
+  rateLabel,
+  namePlaceholder,
+  addLabel,
+  rows,
+  getAmount,
+  onNameChange,
+  onAmountChange,
+  onRateChange,
+  onRemove,
+  onAdd,
+}: AccountRowsSectionProps<T>) {
+  return (
+    <div>
+      <Title order={5} mb="xs">
+        {title}
+      </Title>
+      <Stack gap="sm">
+        {rows.map((row) => (
+          <Group key={row.id} align="flex-end" gap="sm" wrap="wrap">
+            <TextInput
+              label="Name"
+              placeholder={namePlaceholder}
+              value={row.name}
+              onChange={(event) => onNameChange(row, event.currentTarget.value)}
+              w={220}
+            />
+            <NumberInput
+              label={amountLabel}
+              prefix="$"
+              thousandSeparator=","
+              min={0}
+              decimalScale={2}
+              value={getAmount(row)}
+              onChange={(value) => onAmountChange(row, value)}
+              w={170}
+            />
+            <NumberInput
+              label={rateLabel}
+              suffix="%"
+              min={-100}
+              max={100}
+              decimalScale={2}
+              value={row.annualRatePercent}
+              onChange={(value) => onRateChange(row, value)}
+              w={140}
+            />
+            <Button
+              size="xs"
+              color="red"
+              variant="subtle"
+              onClick={() => onRemove(row.id)}
+            >
+              Remove
+            </Button>
+          </Group>
+        ))}
+      </Stack>
+      <Group mt="sm">
+        <Button size="xs" variant="light" onClick={onAdd}>
+          {addLabel}
+        </Button>
+      </Group>
+    </div>
+  );
 }
 
 export function SnapshotEditorModal({
@@ -87,7 +166,7 @@ export function SnapshotEditorModal({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [hydratedTargetKey, setHydratedTargetKey] = useState<string | null>(null);
   const [restoredDraft, setRestoredDraft] = useState(false);
-  const inFlightRef = useRef<Set<string>>(new Set());
+  const inFlightRef = useRef<Map<string, symbol>>(new Map());
 
   const targetKey = draftTargetKey(initialSnapshot?.date ?? null);
 
@@ -99,7 +178,7 @@ export function SnapshotEditorModal({
     }
     setSaveError(null);
     setPriceErrors({});
-    inFlightRef.current = new Set();
+    inFlightRef.current = new Map();
 
     const key = draftTargetKey(initialSnapshot?.date ?? null);
     const draft = loadSnapshotDraft(key);
@@ -127,51 +206,13 @@ export function SnapshotEditorModal({
       return;
     }
 
-    setDate(initialSnapshot.date);
-
-    const brokerageAccounts = initialSnapshot.accounts.filter(
-      (account): account is BrokerageAccount => account.type === 'Brokerage',
-    );
-    setBrokerageName(brokerageAccounts[0]?.name ?? 'Brokerage');
-    setHoldings(
-      brokerageAccounts.flatMap((account) =>
-        account.holdings.map((holding) => ({
-          id: createRowId(),
-          ticker: holding.ticker,
-          shares: Number(holding.shares),
-        })),
-      ),
-    );
-    setFixedDeposits(
-      initialSnapshot.accounts
-        .filter((account) => account.type === 'FixedDeposit')
-        .map((account) => ({
-          id: createRowId(),
-          name: account.name,
-          principal: Number(account.principal),
-          annualRatePercent: Number(account.annualRate) * 100,
-        })),
-    );
-    setCashAccounts(
-      initialSnapshot.accounts
-        .filter((account) => account.type === 'Cash')
-        .map((account) => ({
-          id: createRowId(),
-          name: account.name,
-          balance: Number(account.balance),
-          annualRatePercent: account.annualRate ? Number(account.annualRate) * 100 : 1,
-        })),
-    );
-    setCustomAccounts(
-      initialSnapshot.accounts
-        .filter((account) => account.type === 'Custom')
-        .map((account) => ({
-          id: createRowId(),
-          name: account.name,
-          balance: Number(account.balance),
-          annualRatePercent: Number(account.annualRate) * 100,
-        })),
-    );
+    const draftData = snapshotToDraft(initialSnapshot, createRowId);
+    setDate(draftData.date);
+    setBrokerageName(draftData.brokerageName);
+    setHoldings(draftData.holdings);
+    setFixedDeposits(draftData.fixedDeposits);
+    setCashAccounts(draftData.cashAccounts);
+    setCustomAccounts(draftData.customAccounts);
     setHydratedTargetKey(key);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [opened, initialSnapshot]);
@@ -207,21 +248,22 @@ export function SnapshotEditorModal({
     if (!opened) {
       return;
     }
-    let active = true;
+    const controller = new AbortController();
     setTickerLoadError(null);
-    fetchTickers()
+    fetchTickers(controller.signal)
       .then((result) => {
-        if (active) {
+        if (!controller.signal.aborted) {
           setTickers(result);
         }
       })
       .catch((err: unknown) => {
-        if (active) {
-          setTickerLoadError(err instanceof Error ? err.message : 'Unable to load tickers');
+        if (controller.signal.aborted) {
+          return;
         }
+        setTickerLoadError(err instanceof Error ? err.message : 'Unable to load tickers');
       });
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [opened]);
 
@@ -230,6 +272,8 @@ export function SnapshotEditorModal({
     if (!opened) {
       return;
     }
+    const controller = new AbortController();
+    const startedKeys: Array<{ key: string; token: symbol }> = [];
     const tickersInUse = Array.from(
       new Set(
         holdings
@@ -246,22 +290,43 @@ export function SnapshotEditorModal({
       ) {
         continue;
       }
-      inFlightRef.current.add(key);
-      fetchPriceOnDate(ticker, date)
+      const token = Symbol(key);
+      inFlightRef.current.set(key, token);
+      startedKeys.push({ key, token });
+      fetchPriceOnDate(ticker, date, controller.signal)
         .then((price) => {
+          if (controller.signal.aborted) {
+            return;
+          }
           setPriceCache((prev) => ({ ...prev, [key]: price }));
         })
         .catch((err: unknown) => {
+          if (controller.signal.aborted) {
+            return;
+          }
           setPriceErrors((prev) => ({
             ...prev,
             [key]: err instanceof Error ? err.message : 'Unable to load price',
           }));
         })
         .finally(() => {
-          inFlightRef.current.delete(key);
+          if (inFlightRef.current.get(key) === token) {
+            inFlightRef.current.delete(key);
+          }
         });
     }
-  }, [opened, date, holdings, priceCache, priceErrors]);
+    return () => {
+      controller.abort();
+      for (const { key, token } of startedKeys) {
+        if (inFlightRef.current.get(key) === token) {
+          inFlightRef.current.delete(key);
+        }
+      }
+    };
+    // priceCache/priceErrors are intentionally omitted: cache updates must not abort
+    // still-running sibling requests for the same snapshot date.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [opened, date, holdings]);
 
   const tickerOptions = useMemo(() => {
     const values = new Set(tickers.map((ticker) => ticker.ticker));
@@ -275,29 +340,10 @@ export function SnapshotEditorModal({
       .map((ticker) => ({ value: ticker, label: ticker }));
   }, [tickers, holdings]);
 
-  const holdingValuations = holdings.map((holding) => {
-    if (!holding.ticker) {
-      return { key: holding.id, value: 0, state: 'empty' as const };
-    }
-    const key = `${holding.ticker}:${date}`;
-    if (Object.prototype.hasOwnProperty.call(priceErrors, key)) {
-      return { key: holding.id, value: 0, state: 'error' as const };
-    }
-    if (!Object.prototype.hasOwnProperty.call(priceCache, key)) {
-      return { key: holding.id, value: 0, state: 'loading' as const };
-    }
-    const price = priceCache[key];
-    const shares = numericValue(holding.shares);
-    if (price === null || price === undefined) {
-      return { key: holding.id, value: 0, state: 'missing' as const };
-    }
-    return {
-      key: holding.id,
-      value: shares * price.closePrice,
-      state: 'priced' as const,
-      price,
-    };
-  });
+  const holdingValuations = useMemo(
+    () => valuateHoldings(holdings, date, priceCache, priceErrors),
+    [holdings, date, priceCache, priceErrors],
+  );
 
   const brokerageBalance = holdingValuations.reduce((sum, item) => sum + item.value, 0);
   const valuationById = new Map(holdingValuations.map((item) => [item.key, item]));
@@ -326,54 +372,18 @@ export function SnapshotEditorModal({
       return;
     }
 
-    const accounts: Account[] = [];
-
-    if (holdingsWithTicker.length > 0) {
-      accounts.push({
-        type: 'Brokerage',
-        name: brokerageName.trim() || 'Brokerage',
-        balance: toMoneyString(brokerageBalance),
-        holdings: holdingsWithTicker.map((holding) => ({
-          ticker: holding.ticker as string,
-          shares: toSharesString(holding.shares),
-        })),
-      });
-    }
-
-    for (const row of fixedDeposits) {
-      accounts.push({
-        type: 'FixedDeposit',
-        name: row.name.trim() || 'Fixed Deposit',
-        principal: toMoneyString(row.principal),
-        annualRate: percentToRateString(row.annualRatePercent),
-      });
-    }
-
-    for (const row of cashAccounts) {
-      accounts.push({
-        type: 'Cash',
-        name: row.name.trim() || 'Cash',
-        balance: toMoneyString(row.balance),
-        annualRate: percentToRateString(row.annualRatePercent),
-      });
-    }
-
-    for (const row of customAccounts) {
-      accounts.push({
-        type: 'Custom',
-        name: row.name.trim() || 'Custom Instrument',
-        balance: toMoneyString(row.balance),
-        annualRate: percentToRateString(row.annualRatePercent),
-      });
-    }
-
-    if (accounts.length === 0) {
-      setSaveError('Add at least one holding or account before saving.');
-      return;
-    }
-
     try {
-      const snapshot = PortfolioSnapshotSchema.parse({ date, accounts });
+      const snapshot = draftToSnapshot(
+        {
+          date,
+          brokerageName,
+          holdings,
+          fixedDeposits,
+          cashAccounts,
+          customAccounts,
+        },
+        brokerageBalance,
+      );
       clearSnapshotDraft();
       onSave(snapshot);
       onClose();
@@ -519,270 +529,104 @@ export function SnapshotEditorModal({
 
         <Divider />
 
-        <div>
-          <Title order={5} mb="xs">
-            Fixed Deposits
-          </Title>
-          <Stack gap="sm">
-            {fixedDeposits.map((row) => (
-              <Group key={row.id} align="flex-end" gap="sm" wrap="wrap">
-                <TextInput
-                  label="Name"
-                  placeholder="e.g. 12-Month Treasury CD"
-                  value={row.name}
-                  onChange={(event) => {
-                    const nextName = event.currentTarget.value;
-                    setFixedDeposits((prev) =>
-                      prev.map((item) =>
-                        item.id === row.id ? { ...item, name: nextName } : item,
-                      ),
-                    );
-                  }}
-                  w={220}
-                />
-                <NumberInput
-                  label="Principal"
-                  prefix="$"
-                  thousandSeparator=","
-                  min={0}
-                  decimalScale={2}
-                  value={row.principal}
-                  onChange={(value) =>
-                    setFixedDeposits((prev) =>
-                      prev.map((item) =>
-                        item.id === row.id ? { ...item, principal: value } : item,
-                      ),
-                    )
-                  }
-                  w={170}
-                />
-                <NumberInput
-                  label="Annual yield"
-                  suffix="%"
-                  min={-100}
-                  max={100}
-                  decimalScale={2}
-                  value={row.annualRatePercent}
-                  onChange={(value) =>
-                    setFixedDeposits((prev) =>
-                      prev.map((item) =>
-                        item.id === row.id ? { ...item, annualRatePercent: value } : item,
-                      ),
-                    )
-                  }
-                  w={140}
-                />
-                <Button
-                  size="xs"
-                  color="red"
-                  variant="subtle"
-                  onClick={() =>
-                    setFixedDeposits((prev) => prev.filter((item) => item.id !== row.id))
-                  }
-                >
-                  Remove
-                </Button>
-              </Group>
-            ))}
-          </Stack>
-          <Group mt="sm">
-            <Button
-              size="xs"
-              variant="light"
-              onClick={() =>
-                setFixedDeposits((prev) => [
-                  ...prev,
-                  {
-                    id: createRowId(),
-                    name: '',
-                    principal: 0,
-                    annualRatePercent: 4.75,
-                  },
-                ])
-              }
-            >
-              + Add Fixed Deposit
-            </Button>
-          </Group>
-        </div>
+        <AccountRowsSection
+          title="Fixed Deposits"
+          amountLabel="Principal"
+          rateLabel="Annual yield"
+          namePlaceholder="e.g. 12-Month Treasury CD"
+          addLabel="+ Add Fixed Deposit"
+          rows={fixedDeposits}
+          getAmount={(row) => row.principal}
+          onNameChange={(row, nextName) =>
+            setFixedDeposits((prev) => updateRows(prev, row.id, { name: nextName }))
+          }
+          onAmountChange={(row, value) =>
+            setFixedDeposits((prev) => updateRows(prev, row.id, { principal: value }))
+          }
+          onRateChange={(row, value) =>
+            setFixedDeposits((prev) =>
+              updateRows(prev, row.id, { annualRatePercent: value }),
+            )
+          }
+          onRemove={(id) => setFixedDeposits((prev) => prev.filter((item) => item.id !== id))}
+          onAdd={() =>
+            setFixedDeposits((prev) => [
+              ...prev,
+              {
+                id: createRowId(),
+                name: '',
+                principal: 0,
+                annualRatePercent: 4.75,
+              },
+            ])
+          }
+        />
 
         <Divider />
 
-        <div>
-          <Title order={5} mb="xs">
-            Cash
-          </Title>
-          <Stack gap="sm">
-            {cashAccounts.map((row) => (
-              <Group key={row.id} align="flex-end" gap="sm" wrap="wrap">
-                <TextInput
-                  label="Name"
-                  placeholder="e.g. Emergency Reserve"
-                  value={row.name}
-                  onChange={(event) => {
-                    const nextName = event.currentTarget.value;
-                    setCashAccounts((prev) =>
-                      prev.map((item) =>
-                        item.id === row.id ? { ...item, name: nextName } : item,
-                      ),
-                    );
-                  }}
-                  w={220}
-                />
-                <NumberInput
-                  label="Balance"
-                  prefix="$"
-                  thousandSeparator=","
-                  min={0}
-                  decimalScale={2}
-                  value={row.balance}
-                  onChange={(value) =>
-                    setCashAccounts((prev) =>
-                      prev.map((item) =>
-                        item.id === row.id ? { ...item, balance: value } : item,
-                      ),
-                    )
-                  }
-                  w={170}
-                />
-                <NumberInput
-                  label="Annual yield"
-                  suffix="%"
-                  min={-100}
-                  max={100}
-                  decimalScale={2}
-                  value={row.annualRatePercent}
-                  onChange={(value) =>
-                    setCashAccounts((prev) =>
-                      prev.map((item) =>
-                        item.id === row.id ? { ...item, annualRatePercent: value } : item,
-                      ),
-                    )
-                  }
-                  w={140}
-                />
-                <Button
-                  size="xs"
-                  color="red"
-                  variant="subtle"
-                  onClick={() =>
-                    setCashAccounts((prev) => prev.filter((item) => item.id !== row.id))
-                  }
-                >
-                  Remove
-                </Button>
-              </Group>
-            ))}
-          </Stack>
-          <Group mt="sm">
-            <Button
-              size="xs"
-              variant="light"
-              onClick={() =>
-                setCashAccounts((prev) => [
-                  ...prev,
-                  {
-                    id: createRowId(),
-                    name: '',
-                    balance: 0,
-                    annualRatePercent: 1,
-                  },
-                ])
-              }
-            >
-              + Add Cash
-            </Button>
-          </Group>
-        </div>
+        <AccountRowsSection
+          title="Cash"
+          amountLabel="Balance"
+          rateLabel="Annual yield"
+          namePlaceholder="e.g. Emergency Reserve"
+          addLabel="+ Add Cash"
+          rows={cashAccounts}
+          getAmount={(row) => row.balance}
+          onNameChange={(row, nextName) =>
+            setCashAccounts((prev) => updateRows(prev, row.id, { name: nextName }))
+          }
+          onAmountChange={(row, value) =>
+            setCashAccounts((prev) => updateRows(prev, row.id, { balance: value }))
+          }
+          onRateChange={(row, value) =>
+            setCashAccounts((prev) => updateRows(prev, row.id, { annualRatePercent: value }))
+          }
+          onRemove={(id) => setCashAccounts((prev) => prev.filter((item) => item.id !== id))}
+          onAdd={() =>
+            setCashAccounts((prev) => [
+              ...prev,
+              {
+                id: createRowId(),
+                name: '',
+                balance: 0,
+                annualRatePercent: 1,
+              },
+            ])
+          }
+        />
 
         <Divider />
 
-        <div>
-          <Title order={5} mb="xs">
-            Custom Instruments
-          </Title>
-          <Stack gap="sm">
-            {customAccounts.map((row) => (
-              <Group key={row.id} align="flex-end" gap="sm" wrap="wrap">
-                <TextInput
-                  label="Name"
-                  placeholder="e.g. Private Equity"
-                  value={row.name}
-                  onChange={(event) => {
-                    const nextName = event.currentTarget.value;
-                    setCustomAccounts((prev) =>
-                      prev.map((item) =>
-                        item.id === row.id ? { ...item, name: nextName } : item,
-                      ),
-                    );
-                  }}
-                  w={220}
-                />
-                <NumberInput
-                  label="Current value"
-                  prefix="$"
-                  thousandSeparator=","
-                  min={0}
-                  decimalScale={2}
-                  value={row.balance}
-                  onChange={(value) =>
-                    setCustomAccounts((prev) =>
-                      prev.map((item) =>
-                        item.id === row.id ? { ...item, balance: value } : item,
-                      ),
-                    )
-                  }
-                  w={170}
-                />
-                <NumberInput
-                  label="Annual growth"
-                  suffix="%"
-                  min={-100}
-                  max={100}
-                  decimalScale={2}
-                  value={row.annualRatePercent}
-                  onChange={(value) =>
-                    setCustomAccounts((prev) =>
-                      prev.map((item) =>
-                        item.id === row.id ? { ...item, annualRatePercent: value } : item,
-                      ),
-                    )
-                  }
-                  w={150}
-                />
-                <Button
-                  size="xs"
-                  color="red"
-                  variant="subtle"
-                  onClick={() =>
-                    setCustomAccounts((prev) => prev.filter((item) => item.id !== row.id))
-                  }
-                >
-                  Remove
-                </Button>
-              </Group>
-            ))}
-          </Stack>
-          <Group mt="sm">
-            <Button
-              size="xs"
-              variant="light"
-              onClick={() =>
-                setCustomAccounts((prev) => [
-                  ...prev,
-                  {
-                    id: createRowId(),
-                    name: '',
-                    balance: 0,
-                    annualRatePercent: 7,
-                  },
-                ])
-              }
-            >
-              + Add Custom Instrument
-            </Button>
-          </Group>
-        </div>
+        <AccountRowsSection
+          title="Custom Instruments"
+          amountLabel="Current value"
+          rateLabel="Annual growth"
+          namePlaceholder="e.g. Private Equity"
+          addLabel="+ Add Custom Instrument"
+          rows={customAccounts}
+          getAmount={(row) => row.balance}
+          onNameChange={(row, nextName) =>
+            setCustomAccounts((prev) => updateRows(prev, row.id, { name: nextName }))
+          }
+          onAmountChange={(row, value) =>
+            setCustomAccounts((prev) => updateRows(prev, row.id, { balance: value }))
+          }
+          onRateChange={(row, value) =>
+            setCustomAccounts((prev) => updateRows(prev, row.id, { annualRatePercent: value }))
+          }
+          onRemove={(id) => setCustomAccounts((prev) => prev.filter((item) => item.id !== id))}
+          onAdd={() =>
+            setCustomAccounts((prev) => [
+              ...prev,
+              {
+                id: createRowId(),
+                name: '',
+                balance: 0,
+                annualRatePercent: 7,
+              },
+            ])
+          }
+        />
 
         <Text size="xs" c="dimmed">
           Your in-progress edits are auto-saved as a local draft until the snapshot is saved.

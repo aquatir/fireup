@@ -121,6 +121,23 @@ describe('usePortfolioStore', () => {
     ]);
   });
 
+  it('renames an existing snapshot date without duplicating the original', () => {
+    usePortfolioStore.setState({ document: storedDocument });
+    const renamedSnapshot: PortfolioSnapshot = {
+      date: '2026-12-20',
+      accounts: [{ type: 'Cash', name: 'Renamed', balance: '750.00' }],
+    };
+
+    usePortfolioStore.getState().upsertSnapshot(renamedSnapshot, '2026-12-15');
+
+    const snapshots = usePortfolioStore.getState().document.snapshots;
+    expect(snapshots).toHaveLength(1);
+    expect(snapshots[0]).toEqual(renamedSnapshot);
+    expect(JSON.parse(localStorage.getItem(PORTFOLIO_STORAGE_KEY) ?? '{}').snapshots).toEqual([
+      renamedSnapshot,
+    ]);
+  });
+
   it('deletes snapshots, including the last remaining one', () => {
     usePortfolioStore.setState({ document: storedDocument });
     usePortfolioStore.getState().deleteSnapshot('2026-12-15');

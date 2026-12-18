@@ -163,7 +163,7 @@ export function HomePage() {
   };
 
   const handleSaveSnapshot = (snapshot: PortfolioSnapshot) => {
-    upsertSnapshot(snapshot);
+    upsertSnapshot(snapshot, editingSnapshot?.date ?? null);
     setSelectedDate(snapshot.date);
   };
 
@@ -176,7 +176,7 @@ export function HomePage() {
   };
 
   return (
-    <AppLayout status="idle">
+    <AppLayout>
       <Stack gap="lg">
         <div>
           <Title order={2}>Portfolio Overview</Title>

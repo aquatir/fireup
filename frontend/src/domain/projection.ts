@@ -17,13 +17,6 @@ export interface ContributionAllocation {
   cash: number;
 }
 
-/** Percent split used by the UI controls (must sum to 100). */
-export interface ContributionAllocationPercents {
-  brokerage: number;
-  fixedDeposit: number;
-  cash: number;
-}
-
 /** Direct monthly dollar contributions routed into each bucket. */
 export interface MonthlyContributions {
   brokerage: number;
@@ -83,31 +76,6 @@ export const DEFAULT_CONTRIBUTION_ALLOCATION: ContributionAllocation = {
   cash: 0.1,
 };
 
-/** The default split expressed in whole percents, for the UI controls. */
-export const DEFAULT_CONTRIBUTION_ALLOCATION_PERCENTS: ContributionAllocationPercents = {
-  brokerage: Math.round(DEFAULT_CONTRIBUTION_ALLOCATION.brokerage * 100),
-  fixedDeposit: Math.round(DEFAULT_CONTRIBUTION_ALLOCATION.fixedDeposit * 100),
-  cash: Math.round(DEFAULT_CONTRIBUTION_ALLOCATION.cash * 100),
-};
-
-export function allocationTotalPercent(percents: ContributionAllocationPercents): number {
-  return percents.brokerage + percents.fixedDeposit + percents.cash;
-}
-
-/** Converts a percent split to fractions, or `null` when the split does not total 100%. */
-export function toContributionAllocation(
-  percents: ContributionAllocationPercents,
-): ContributionAllocation | null {
-  if (allocationTotalPercent(percents) !== 100) {
-    return null;
-  }
-  return {
-    brokerage: percents.brokerage / 100,
-    fixedDeposit: percents.fixedDeposit / 100,
-    cash: percents.cash / 100,
-  };
-}
-
 const MAX_YEARS = 100;
 const ALLOCATION_TOLERANCE = 1e-9;
 
@@ -151,14 +119,14 @@ export function getLatestSnapshotOrNull(document: UserDocument): PortfolioSnapsh
   return sortedSnapshots[sortedSnapshots.length - 1] ?? null;
 }
 
-interface BucketBalances {
+export interface BucketBalances {
   brokerage: number;
   fixedDeposit: number;
   cash: number;
   custom: number;
 }
 
-function aggregateSnapshot(snapshot: UserDocument['snapshots'][number]): BucketBalances {
+export function aggregateSnapshot(snapshot: UserDocument['snapshots'][number]): BucketBalances {
   const buckets: BucketBalances = { brokerage: 0, fixedDeposit: 0, cash: 0, custom: 0 };
   for (const account of snapshot.accounts) {
     switch (account.type) {

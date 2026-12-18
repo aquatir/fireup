@@ -3,17 +3,14 @@ import sampleDocumentJson from '../../../fixtures/sample-user-document.json';
 import { UserDocumentSchema } from '../api/userDocumentSchema';
 import {
   DEFAULT_CONTRIBUTION_ALLOCATION,
-  DEFAULT_CONTRIBUTION_ALLOCATION_PERCENTS,
   DEFAULT_FI_TARGET,
   DEFAULT_MONTHLY_CONTRIBUTION,
   DEFAULT_PROJECTION_YEARS,
   ZERO_MONTHLY_CONTRIBUTIONS,
-  allocationTotalPercent,
   getLatestSnapshot,
   getLatestSnapshotOrNull,
   projectNetWorth,
   summarizeFiTarget,
-  toContributionAllocation,
 } from './projection';
 
 const document = UserDocumentSchema.parse(sampleDocumentJson);
@@ -348,27 +345,6 @@ describe('getLatestSnapshot', () => {
   it('returns null from getLatestSnapshotOrNull when the document has no snapshots', () => {
     expect(getLatestSnapshotOrNull({ ...document, snapshots: [] })).toBeNull();
     expect(getLatestSnapshotOrNull(document)?.date).toBe('2026-12-15');
-  });
-});
-
-describe('allocation helpers', () => {
-  it('derives whole percents from the default fractional split', () => {
-    expect(DEFAULT_CONTRIBUTION_ALLOCATION_PERCENTS).toEqual({
-      brokerage: 70,
-      fixedDeposit: 20,
-      cash: 10,
-    });
-    expect(allocationTotalPercent(DEFAULT_CONTRIBUTION_ALLOCATION_PERCENTS)).toBe(100);
-  });
-
-  it('converts a 100% split to fractions', () => {
-    expect(toContributionAllocation({ brokerage: 70, fixedDeposit: 20, cash: 10 })).toEqual(
-      DEFAULT_CONTRIBUTION_ALLOCATION,
-    );
-  });
-
-  it('returns null when the split does not total 100%', () => {
-    expect(toContributionAllocation({ brokerage: 70, fixedDeposit: 20, cash: 5 })).toBeNull();
   });
 });
 

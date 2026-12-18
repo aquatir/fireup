@@ -6,6 +6,7 @@ import type {
   TooltipComponentOption,
 } from 'echarts/components';
 import type { Currency, PortfolioSnapshot } from '../api/userDocumentSchema';
+import { aggregateSnapshot } from '../domain/projection';
 import { formatMoney } from '../utils/format';
 
 export type NetWorthHistoryChartOption = ComposeOption<
@@ -40,33 +41,14 @@ interface HistoryPoint {
 
 const round2 = (value: number): number => Math.round(value * 100) / 100;
 
-function aggregateSnapshot(snapshot: PortfolioSnapshot): Omit<HistoryPoint, 'date'> {
-  let brokerage = 0;
-  let fixedDeposit = 0;
-  let cash = 0;
-  let custom = 0;
-  for (const account of snapshot.accounts) {
-    switch (account.type) {
-      case 'Brokerage':
-        brokerage += Number(account.balance);
-        break;
-      case 'FixedDeposit':
-        fixedDeposit += Number(account.principal);
-        break;
-      case 'Cash':
-        cash += Number(account.balance);
-        break;
-      case 'Custom':
-        custom += Number(account.balance);
-        break;
-    }
-  }
+function historyPointOfSnapshot(snapshot: PortfolioSnapshot): HistoryPoint {
+  const buckets = aggregateSnapshot(snapshot);
   return {
-    brokerage: round2(brokerage),
-    fixedDeposit: round2(fixedDeposit),
-    cash: round2(cash),
-    custom: round2(custom),
-    totalNetWorth: round2(brokerage + fixedDeposit + cash + custom),
+    date: snapshot.date,
+    ...buckets,
+    totalNetWorth: round2(
+      buckets.brokerage + buckets.fixedDeposit + buckets.cash + buckets.custom,
+    ),
   };
 }
 
@@ -86,10 +68,7 @@ export function buildNetWorthHistoryChartOption(
   currency: Currency,
 ): NetWorthHistoryChartOption {
   const sorted = [...snapshots].sort((a, b) => a.date.localeCompare(b.date));
-  const points: HistoryPoint[] = sorted.map((snapshot) => ({
-    date: snapshot.date,
-    ...aggregateSnapshot(snapshot),
-  }));
+  const points: HistoryPoint[] = sorted.map(historyPointOfSnapshot);
   const dates = points.map((point) => point.date);
 
   const series: LineSeriesOption[] = [

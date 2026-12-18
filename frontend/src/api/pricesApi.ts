@@ -12,12 +12,15 @@ export const TrackedTickersResponseSchema = z.object({
   tickers: z.array(TrackedTickerSchema),
 });
 
+export const PriceProviderSchema = z.enum(['yahoo', 'stooq']);
+export type PriceProvider = z.infer<typeof PriceProviderSchema>;
+
 export const StockPriceResponseSchema = z.object({
   ticker: z.string().min(1),
   priceDate: z.string().regex(ISO_DATE_PATTERN, 'Expected an ISO date string (YYYY-MM-DD)'),
   closePrice: z.coerce.number().nonnegative(),
   currency: CurrencySchema,
-  provider: z.string().min(1),
+  provider: PriceProviderSchema,
 });
 
 export type TrackedTicker = z.infer<typeof TrackedTickerSchema>;

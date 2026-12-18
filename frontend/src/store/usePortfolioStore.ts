@@ -53,16 +53,20 @@ function sortSnapshots(snapshots: PortfolioSnapshot[]): PortfolioSnapshot[] {
 
 export interface PortfolioState {
   document: UserDocument;
-  upsertSnapshot: (snapshot: PortfolioSnapshot) => void;
+  upsertSnapshot: (snapshot: PortfolioSnapshot, previousDate?: string | null) => void;
   deleteSnapshot: (date: string) => void;
 }
 
 export const usePortfolioStore = create<PortfolioState>((set) => ({
   document: loadDocumentFromStorage(),
-  upsertSnapshot: (snapshot) =>
+  upsertSnapshot: (snapshot, previousDate) =>
     set((state) => {
       const nextSnapshots = sortSnapshots([
-        ...state.document.snapshots.filter((existing) => existing.date !== snapshot.date),
+        ...state.document.snapshots.filter(
+          (existing) =>
+            existing.date !== snapshot.date &&
+            (!previousDate || existing.date !== previousDate),
+        ),
         snapshot,
       ]);
       const nextDocument: UserDocument = { ...state.document, snapshots: nextSnapshots };

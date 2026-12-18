@@ -68,7 +68,7 @@ class App private constructor(
                 null
             }
 
-            val routes = ApiRoutes(userDocumentService, stockPriceRepository, config.env)
+            val routes = ApiRoutes(userDocumentService, stockPriceRepository)
 
             val javalin = Javalin.create { javalinConfig ->
                 javalinConfig.concurrency.useVirtualThreads = true

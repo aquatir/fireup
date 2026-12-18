@@ -50,7 +50,9 @@ class YahooFinancePriceProvider(
             return emptyList()
         }
         val result = results.get(0)
-        val currency = Currency.valueOf(result.path("meta").path("currency").asText("USD").trim().uppercase())
+        val rawCurrency = result.path("meta").path("currency").asText("").trim().uppercase().ifEmpty { "USD" }
+        val currency = Currency.entries.firstOrNull { it.name == rawCurrency }
+            ?: throw IllegalArgumentException("Unsupported currency '$rawCurrency' for ticker $ticker")
         val timestamps = result.path("timestamp")
         val closes: JsonNode? = result.path("indicators").path("quote").get(0)?.path("close")
         if (!timestamps.isArray || closes == null || !closes.isArray) {

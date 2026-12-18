@@ -1,5 +1,6 @@
 import type { Currency, PortfolioSnapshot } from '../api/userDocumentSchema';
 import { formatMoney, formatRatePercent } from '../utils/format';
+import { aggregateSnapshot } from './projection';
 
 export interface AccountRow {
   name: string;
@@ -9,24 +10,8 @@ export interface AccountRow {
 }
 
 export function snapshotTotalValue(snapshot: PortfolioSnapshot): number {
-  let total = 0;
-  for (const account of snapshot.accounts) {
-    switch (account.type) {
-      case 'Brokerage':
-        total += Number(account.balance);
-        break;
-      case 'FixedDeposit':
-        total += Number(account.principal);
-        break;
-      case 'Cash':
-        total += Number(account.balance);
-        break;
-      case 'Custom':
-        total += Number(account.balance);
-        break;
-    }
-  }
-  return total;
+  const buckets = aggregateSnapshot(snapshot);
+  return buckets.brokerage + buckets.fixedDeposit + buckets.cash + buckets.custom;
 }
 
 export function accountRows(snapshot: PortfolioSnapshot, currency: Currency): AccountRow[] {

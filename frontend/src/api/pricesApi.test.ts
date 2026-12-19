@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fetchPriceOnDate, fetchTickers } from './pricesApi';
+import { fetchPriceOnDate, fetchTickers, StockPriceResponseSchema } from './pricesApi';
 
 describe('pricesApi', () => {
   afterEach(() => {
@@ -73,6 +73,18 @@ describe('pricesApi', () => {
     );
 
     await expect(fetchPriceOnDate('UNKNOWN', '2026-12-14')).resolves.toBeNull();
+  });
+
+  it('rejects non-Yahoo price providers', () => {
+    const result = StockPriceResponseSchema.safeParse({
+      ticker: 'VOO',
+      priceDate: '2026-12-11',
+      closePrice: 540.25,
+      currency: 'USD',
+      provider: 'stooq',
+    });
+
+    expect(result.success).toBe(false);
   });
 
   it('throws when the price endpoint responds with a server error', async () => {

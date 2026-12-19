@@ -7,27 +7,30 @@ import com.fireup.domain.market.TrackedTicker
 import com.fireup.persistence.StockPriceRepository
 import com.fireup.providers.StockPriceProvider
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import org.mockito.ArgumentMatchers.anyList
-import org.mockito.BDDMockito.given
-import org.mockito.Mock
-import org.mockito.Mockito.never
-import org.mockito.Mockito.verify
-import org.mockito.Mockito.verifyNoInteractions
-import org.mockito.junit.jupiter.MockitoExtension
+import org.mockito.kotlin.any
+import org.mockito.kotlin.mock
+import org.mockito.kotlin.never
+import org.mockito.kotlin.verify
+import org.mockito.kotlin.verifyNoInteractions
+import org.mockito.kotlin.whenever
 import java.math.BigDecimal
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-@ExtendWith(MockitoExtension::class)
 class StockPriceSyncServiceTest {
-    @Mock
-    private lateinit var repository: StockPriceRepository
+    private val repository: StockPriceRepository = mock()
+    private val provider: StockPriceProvider = mock()
+    private val returnCalculationService: StockReturnCalculationService = mock()
 
-    @Mock
-    private lateinit var provider: StockPriceProvider
+    private fun service(clock: Clock) = StockPriceSyncService(
+        stockPriceRepository = repository,
+        stockPriceProvider = provider,
+        clock = clock,
+        delayBetweenTickersMs = 0,
+        stockReturnCalculationService = returnCalculationService,
+    )
 
     private fun price(ticker: String, date: LocalDate, close: String = "100.00") = DailyPricePoint(
         ticker = ticker,
@@ -49,16 +52,16 @@ class StockPriceSyncServiceTest {
         Clock.fixed(Instant.parse("${date}T12:00:00Z"), ZoneOffset.UTC)
 
     @Test
-    fun `first sync backfills 10 years up to yesterday and marks ticker as backfilled`() {
+    fun `first sync backfills all-time history up to yesterday and marks ticker as backfilled`() {
         val latestAvailableDate = LocalDate.parse("2026-12-16")
-        val from = LocalDate.parse("2016-12-16")
+        val from: LocalDate? = null
         val price = price("VOO", latestAvailableDate)
         val clock = clock("2026-12-17")
-        given(repository.findActiveTickers()).willReturn(listOf(tracked("VOO")))
-        given(provider.fetchDailyPrices("VOO", from, latestAvailableDate)).willReturn(listOf(price))
-        val service = StockPriceSyncService(repository, provider, clock, delayBetweenTickersMs = 0)
+        whenever(repository.findActiveTickers()).thenReturn(listOf(tracked("VOO")))
+        whenever(provider.fetchDailyPrices("VOO", from, latestAvailableDate)).thenReturn(listOf(price))
+        whenever(returnCalculationService.recalculateTicker("VOO", true)).thenReturn(1)
 
-        service.syncAll(listOf("VOO"))
+        service(clock).syncAll(listOf("VOO"))
 
         verify(repository).seedTickers(listOf("VOO"))
         verify(repository).findActiveTickers()
@@ -66,6 +69,7 @@ class StockPriceSyncServiceTest {
         verify(repository).upsertPrices(listOf(price))
         verify(repository).markHistoryBackfilled("VOO", clock.instant())
         verify(repository, never()).findLatestPriceDate("VOO")
+        verify(returnCalculationService).recalculateTicker("VOO", true)
     }
 
     @Test
@@ -74,29 +78,29 @@ class StockPriceSyncServiceTest {
         val youngDate = LocalDate.parse("2024-06-03")
         val price = price("QQQM", youngDate)
         val clock = clock("2026-12-17")
-        given(repository.findActiveTickers()).willReturn(listOf(tracked("QQQM")))
-        given(provider.fetchDailyPrices("QQQM", LocalDate.parse("2016-12-16"), latestAvailableDate)).willReturn(listOf(price))
-        val service = StockPriceSyncService(repository, provider, clock, delayBetweenTickersMs = 0)
+        whenever(repository.findActiveTickers()).thenReturn(listOf(tracked("QQQM")))
+        whenever(provider.fetchDailyPrices("QQQM", null, latestAvailableDate)).thenReturn(listOf(price))
 
-        service.syncAll(listOf("QQQM"))
+        service(clock).syncAll(listOf("QQQM"))
 
         verify(repository).upsertPrices(listOf(price))
         verify(repository).markHistoryBackfilled("QQQM", clock.instant())
     }
 
     @Test
-    fun `second sync on same day skips ticker without calling provider`() {
+    fun `second sync on same day skips ticker without calling provider but refreshes returns`() {
         val latestAvailableDate = LocalDate.parse("2026-12-16")
-        given(repository.findActiveTickers()).willReturn(listOf(tracked("VOO", Instant.parse("2026-12-16T12:00:00Z"))))
-        given(repository.findLatestPriceDate("VOO")).willReturn(latestAvailableDate)
-        val service = StockPriceSyncService(repository, provider, clock("2026-12-17"), delayBetweenTickersMs = 0)
+        whenever(repository.findActiveTickers()).thenReturn(listOf(tracked("VOO", Instant.parse("2026-12-16T12:00:00Z"))))
+        whenever(repository.findLatestPriceDate("VOO")).thenReturn(latestAvailableDate)
+        whenever(returnCalculationService.recalculateTicker("VOO", false)).thenReturn(0)
 
-        service.syncAll(listOf("VOO"))
+        service(clock("2026-12-17")).syncAll(listOf("VOO"))
 
         verify(repository).findLatestPriceDate("VOO")
         verifyNoInteractions(provider)
-        verify(repository, never()).upsertPrices(anyList())
+        verify(repository, never()).upsertPrices(any())
         verify(repository, never()).markHistoryBackfilled("VOO", Instant.parse("2026-12-17T12:00:00Z"))
+        verify(returnCalculationService).recalculateTicker("VOO", false)
     }
 
     @Test
@@ -104,43 +108,73 @@ class StockPriceSyncServiceTest {
         val latestAvailableDate = LocalDate.parse("2026-12-17")
         val latestStoredDate = LocalDate.parse("2026-12-16")
         val price = price("VOO", latestAvailableDate)
-        given(repository.findActiveTickers()).willReturn(listOf(tracked("VOO", Instant.parse("2026-12-16T12:00:00Z"))))
-        given(repository.findLatestPriceDate("VOO")).willReturn(latestStoredDate)
-        given(provider.fetchDailyPrices("VOO", latestAvailableDate, latestAvailableDate)).willReturn(listOf(price))
-        val service = StockPriceSyncService(repository, provider, clock("2026-12-18"), delayBetweenTickersMs = 0)
+        whenever(repository.findActiveTickers()).thenReturn(listOf(tracked("VOO", Instant.parse("2026-12-16T12:00:00Z"))))
+        whenever(repository.findLatestPriceDate("VOO")).thenReturn(latestStoredDate)
+        whenever(provider.fetchDailyPrices("VOO", latestAvailableDate, latestAvailableDate)).thenReturn(listOf(price))
+        whenever(returnCalculationService.recalculateTicker("VOO", false)).thenReturn(1)
 
-        service.syncAll(listOf("VOO"))
+        service(clock("2026-12-18")).syncAll(listOf("VOO"))
 
         verify(provider).fetchDailyPrices("VOO", latestAvailableDate, latestAvailableDate)
         verify(repository).upsertPrices(listOf(price))
         verify(repository, never()).markHistoryBackfilled("VOO", Instant.parse("2026-12-18T12:00:00Z"))
+        verify(returnCalculationService).recalculateTicker("VOO", false)
+    }
+
+    @Test
+    fun `backfilled ticker without stored prices reloads all-time history`() {
+        val latestAvailableDate = LocalDate.parse("2026-12-16")
+        val price = price("VOO", latestAvailableDate)
+        whenever(repository.findActiveTickers()).thenReturn(listOf(tracked("VOO", Instant.parse("2026-01-01T12:00:00Z"))))
+        whenever(repository.findLatestPriceDate("VOO")).thenReturn(null)
+        whenever(provider.fetchDailyPrices("VOO", null, latestAvailableDate)).thenReturn(listOf(price))
+
+        service(clock("2026-12-17")).syncAll(listOf("VOO"))
+
+        verify(repository).upsertPrices(listOf(price))
+        verify(repository).markHistoryBackfilled("VOO", Instant.parse("2026-12-17T12:00:00Z"))
     }
 
     @Test
     fun `skips incremental sync when the window contains only weekend days`() {
-        given(repository.findActiveTickers()).willReturn(
+        whenever(repository.findActiveTickers()).thenReturn(
             listOf(tracked("VOO", Instant.parse("2026-12-18T12:00:00Z"))),
         )
-        given(repository.findLatestPriceDate("VOO")).willReturn(LocalDate.parse("2026-12-18"))
-        val service = StockPriceSyncService(repository, provider, clock("2026-12-21"), delayBetweenTickersMs = 0)
+        whenever(repository.findLatestPriceDate("VOO")).thenReturn(LocalDate.parse("2026-12-18"))
 
-        service.syncAll(listOf("VOO"))
+        service(clock("2026-12-21")).syncAll(listOf("VOO"))
 
         verify(repository).findLatestPriceDate("VOO")
         verifyNoInteractions(provider)
-        verify(repository, never()).upsertPrices(anyList())
+        verify(repository, never()).upsertPrices(any())
+        verify(returnCalculationService).recalculateTicker("VOO", false)
     }
 
     @Test
     fun `empty provider response does not mark ticker as backfilled`() {
         val latestAvailableDate = LocalDate.parse("2026-12-16")
-        given(repository.findActiveTickers()).willReturn(listOf(tracked("VOO")))
-        given(provider.fetchDailyPrices("VOO", LocalDate.parse("2016-12-16"), latestAvailableDate)).willReturn(emptyList())
-        val service = StockPriceSyncService(repository, provider, clock("2026-12-17"), delayBetweenTickersMs = 0)
+        whenever(repository.findActiveTickers()).thenReturn(listOf(tracked("VOO")))
+        whenever(provider.fetchDailyPrices("VOO", null, latestAvailableDate)).thenReturn(emptyList())
 
-        service.syncAll(listOf("VOO"))
+        service(clock("2026-12-17")).syncAll(listOf("VOO"))
 
-        verify(repository, never()).upsertPrices(anyList())
+        verify(repository, never()).upsertPrices(any())
         verify(repository, never()).markHistoryBackfilled("VOO", Instant.parse("2026-12-17T12:00:00Z"))
+        verifyNoInteractions(returnCalculationService)
+    }
+
+    @Test
+    fun `return calculation failure does not fail the price sync`() {
+        val latestAvailableDate = LocalDate.parse("2026-12-16")
+        val price = price("VOO", latestAvailableDate)
+        val clock = clock("2026-12-17")
+        whenever(repository.findActiveTickers()).thenReturn(listOf(tracked("VOO")))
+        whenever(provider.fetchDailyPrices("VOO", null, latestAvailableDate)).thenReturn(listOf(price))
+        whenever(returnCalculationService.recalculateTicker("VOO", true)).thenThrow(RuntimeException("boom"))
+
+        service(clock).syncAll(listOf("VOO"))
+
+        verify(repository).upsertPrices(listOf(price))
+        verify(repository).markHistoryBackfilled("VOO", clock.instant())
     }
 }

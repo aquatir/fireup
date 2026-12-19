@@ -14,7 +14,6 @@ class StockPriceSyncServiceIntegrationTest : IntegrationTestBase() {
     override fun priceSyncConfig(): PriceSyncConfig = PriceSyncConfig(
         enabled = false,
         yahooBaseUrl = wireMock.baseUrl(),
-        stooqBaseUrl = wireMock.baseUrl(),
     )
 
     @BeforeEach
@@ -23,50 +22,40 @@ class StockPriceSyncServiceIntegrationTest : IntegrationTestBase() {
         val previousDay = latestAvailableDate.minusDays(1)
         val timestamp1 = previousDay.atStartOfDay(ZoneOffset.UTC).toEpochSecond()
         val timestamp2 = latestAvailableDate.atStartOfDay(ZoneOffset.UTC).toEpochSecond()
-        val yahooJson = """
-            {
-              "chart": {
-                "result": [{
-                  "meta": { "currency": "USD", "symbol": "VOO" },
-                  "timestamp": [$timestamp1, $timestamp2],
-                  "indicators": { "quote": [{ "close": [540.12, 542.50] }] }
-                }],
-                "error": null
-              }
-            }
-        """.trimIndent()
-        val stooqCsv = """
-            Date,Open,High,Low,Close,Volume
-            $previousDay,590.00,592.00,589.00,591.25,1000000
-            $latestAvailableDate,591.50,595.00,591.00,594.80,1200000
-        """.trimIndent()
-
-        wireMock.stubFor(
-            WireMock.get(WireMock.urlPathEqualTo("/v8/finance/chart/VOO"))
-                .willReturn(
-                    WireMock.aResponse()
-                        .withStatus(200)
-                        .withHeader("Content-Type", "application/json")
-                        .withBody(yahooJson),
-                ),
-        )
-        wireMock.stubFor(
-            WireMock.get(WireMock.urlPathEqualTo("/v8/finance/chart/SPY"))
-                .willReturn(WireMock.aResponse().withStatus(500)),
-        )
-        wireMock.stubFor(
-            WireMock.get(WireMock.urlPathEqualTo("/q/d/l/"))
-                .willReturn(
-                    WireMock.aResponse()
-                        .withStatus(200)
-                        .withHeader("Content-Type", "text/csv")
-                        .withBody(stooqCsv),
-                ),
-        )
+        for (symbol in listOf("VOO", "SPY")) {
+            wireMock.stubFor(
+                WireMock.get(WireMock.urlPathEqualTo("/v8/finance/chart/$symbol"))
+                    .willReturn(
+                        WireMock.aResponse()
+                            .withStatus(200)
+                            .withHeader("Content-Type", "application/json")
+                            .withBody(yahooJson(symbol, timestamp1, timestamp2)),
+                    ),
+            )
+        }
     }
 
+    private fun yahooJson(
+        symbol: String,
+        timestamp1: Long,
+        timestamp2: Long,
+        close1: String = "540.12",
+        close2: String = "542.50",
+    ): String = """
+        {
+          "chart": {
+            "result": [{
+              "meta": { "currency": "USD", "symbol": "$symbol", "dataGranularity": "1d" },
+              "timestamp": [$timestamp1, $timestamp2],
+              "indicators": { "quote": [{ "close": [$close1, $close2] }] }
+            }],
+            "error": null
+          }
+        }
+    """.trimIndent()
+
     @Test
-    fun `sync saves Yahoo prices, falls back to Stooq, serves read API, and skips on second run`() {
+    fun `sync saves Yahoo prices for all tickers, serves read API, and skips on second run`() {
         val latestAvailableDate = LocalDate.now(ZoneOffset.UTC).minusDays(1)
         val previousDay = latestAvailableDate.minusDays(1)
 
@@ -79,7 +68,7 @@ class StockPriceSyncServiceIntegrationTest : IntegrationTestBase() {
         }
         val providersByTicker = providerRows.groupBy({ it.first }, { it.second })
         assertThat(providersByTicker["VOO"]).containsExactly("yahoo", "yahoo")
-        assertThat(providersByTicker["SPY"]).containsExactly("stooq", "stooq")
+        assertThat(providersByTicker["SPY"]).containsExactly("yahoo", "yahoo")
 
         val backfilled = app.database.jdbi.withHandle<List<String>, Exception> { handle ->
             handle.createQuery(
@@ -108,15 +97,49 @@ class StockPriceSyncServiceIntegrationTest : IntegrationTestBase() {
         val latestJson = mapper.readTree(latestResponse.body())
         assertThat(latestJson.get("ticker").asText()).isEqualTo("SPY")
         assertThat(latestJson.get("priceDate").asText()).isEqualTo(latestAvailableDate.toString())
-        assertThat(latestJson.get("provider").asText()).isEqualTo("stooq")
+        assertThat(latestJson.get("provider").asText()).isEqualTo("yahoo")
         assertThat(BigDecimal(latestJson.get("closePrice").asText()))
-            .isEqualByComparingTo(BigDecimal("594.800000"))
+            .isEqualByComparingTo(BigDecimal("542.500000"))
 
         wireMock.resetRequests()
         app.stockPriceSyncService.syncAll(listOf("VOO", "SPY"))
 
         wireMock.verify(0, WireMock.getRequestedFor(WireMock.urlPathEqualTo("/v8/finance/chart/VOO")))
         wireMock.verify(0, WireMock.getRequestedFor(WireMock.urlPathEqualTo("/v8/finance/chart/SPY")))
-        wireMock.verify(0, WireMock.getRequestedFor(WireMock.urlPathEqualTo("/q/d/l/")))
+    }
+
+    @Test
+    fun `all-time Yahoo sync stores pre-1970 prices and uses unbounded period1`() {
+        val inception = LocalDate.parse("1962-01-02")
+        val latestAvailableDate = LocalDate.now(ZoneOffset.UTC).minusDays(1)
+        val timestamp1 = inception.atStartOfDay(ZoneOffset.UTC).toEpochSecond()
+        val timestamp2 = latestAvailableDate.atStartOfDay(ZoneOffset.UTC).toEpochSecond()
+        wireMock.stubFor(
+            WireMock.get(WireMock.urlPathEqualTo("/v8/finance/chart/OLD"))
+                .willReturn(
+                    WireMock.aResponse()
+                        .withStatus(200)
+                        .withHeader("Content-Type", "application/json")
+                        .withBody(yahooJson("OLD", timestamp1, timestamp2, "100.0", "101.0")),
+                ),
+        )
+
+        app.stockPriceSyncService.syncAll(listOf("OLD"))
+
+        val storedDates = app.database.jdbi.withHandle<List<LocalDate>, Exception> { handle ->
+            handle.createQuery(
+                "SELECT price_date FROM daily_stock_prices WHERE ticker = 'OLD' ORDER BY price_date",
+            ).map { rs, _ -> rs.getObject("price_date", LocalDate::class.java) }.list()
+        }
+        assertThat(storedDates).containsExactly(inception, latestAvailableDate)
+
+        val expectedPeriod2 = latestAvailableDate.plusDays(1).atStartOfDay(ZoneOffset.UTC).toEpochSecond().toString()
+        wireMock.verify(
+            WireMock.getRequestedFor(WireMock.urlPathEqualTo("/v8/finance/chart/OLD"))
+                .withQueryParam("period1", WireMock.equalTo("-9999999999"))
+                .withQueryParam("period2", WireMock.equalTo(expectedPeriod2))
+                .withQueryParam("interval", WireMock.equalTo("1d"))
+                .withoutQueryParam("range"),
+        )
     }
 }

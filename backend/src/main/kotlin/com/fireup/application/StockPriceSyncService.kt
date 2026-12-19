@@ -10,6 +10,7 @@ import java.time.LocalDate
 class StockPriceSyncService(
     private val stockPriceRepository: StockPriceRepository,
     private val stockPriceProvider: StockPriceProvider,
+    private val stockReturnCalculationService: StockReturnCalculationService,
     private val clock: Clock = Clock.systemUTC(),
     private val delayBetweenTickersMs: Long = 250L,
 ) {
@@ -51,11 +52,9 @@ class StockPriceSyncService(
     }
 
     private fun syncTicker(ticker: String, historyBackfilledAt: java.time.Instant?, latestAvailableDate: LocalDate) {
-        val from: LocalDate
-        val isBackfill: Boolean
+        val from: LocalDate?
         if (historyBackfilledAt == null) {
-            from = latestAvailableDate.minusYears(10)
-            isBackfill = true
+            from = null
         } else {
             val latestDate = stockPriceRepository.findLatestPriceDate(ticker)
             if (latestDate != null && !latestDate.isBefore(latestAvailableDate)) {
@@ -64,19 +63,21 @@ class StockPriceSyncService(
                     ticker,
                     latestDate,
                 )
+                recalculateReturns(ticker, force = false)
                 return
             }
-            from = latestDate?.plusDays(1) ?: latestAvailableDate.minusYears(10)
-            isBackfill = latestDate == null
+            from = latestDate?.plusDays(1)
         }
+        val isBackfill = from == null
 
-        if (!isBackfill && !hasWeekday(from, latestAvailableDate)) {
+        if (from != null && !hasWeekday(from, latestAvailableDate)) {
             logger.info(
                 "Skipped ticker {}: no trading days in {}..{}",
                 ticker,
                 from,
                 latestAvailableDate,
             )
+            recalculateReturns(ticker, force = false)
             return
         }
 
@@ -98,6 +99,17 @@ class StockPriceSyncService(
             prices.last().priceDate,
             prices.last().provider.value,
         )
+        recalculateReturns(ticker, force = isBackfill)
+    }
+
+    private fun recalculateReturns(ticker: String, force: Boolean) {
+        try {
+            stockReturnCalculationService.recalculateTicker(ticker, forceFullRecalculation = force)
+        } catch (e: InterruptedException) {
+            throw e
+        } catch (e: Exception) {
+            logger.error("Failed to recalculate returns for ticker {}: {}", ticker, e.message, e)
+        }
     }
 
     private fun hasWeekday(from: LocalDate, to: LocalDate): Boolean {

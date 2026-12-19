@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test
 import java.math.BigDecimal
 import java.net.http.HttpClient
 import java.time.LocalDate
+import java.time.ZoneOffset
 
 class YahooFinancePriceProviderTest {
     private val provider = YahooFinancePriceProvider(
@@ -138,5 +139,63 @@ class YahooFinancePriceProviderTest {
         }
             .isInstanceOf(IllegalArgumentException::class.java)
             .hasMessageContaining("Unsupported currency 'EUR'")
+    }
+
+    @Test
+    fun `parseResponse retains pre-1970 dates for an unbounded lower range`() {
+        val firstDate = LocalDate.parse("1962-01-02")
+        val secondDate = firstDate.plusDays(1)
+        val firstTimestamp = firstDate.atStartOfDay(ZoneOffset.UTC).toEpochSecond()
+        val secondTimestamp = secondDate.atStartOfDay(ZoneOffset.UTC).toEpochSecond()
+        val json = """
+            {
+              "chart": {
+                "result": [{
+                  "meta": { "currency": "USD", "symbol": "INDEX", "dataGranularity": "1d" },
+                  "timestamp": [$firstTimestamp, $secondTimestamp],
+                  "indicators": { "quote": [{ "close": [100.0, 101.0] }] }
+                }],
+                "error": null
+              }
+            }
+        """.trimIndent()
+
+        val prices = provider.parseResponse(
+            body = json,
+            ticker = "INDEX",
+            from = null,
+            to = firstDate,
+        )
+
+        assertThat(prices).hasSize(1)
+        assertThat(prices[0].priceDate).isEqualTo(firstDate)
+    }
+
+    @Test
+    fun `parseResponse rejects non-daily granularity`() {
+        val json = """
+            {
+              "chart": {
+                "result": [{
+                  "meta": { "currency": "USD", "symbol": "VOO", "dataGranularity": "3mo" },
+                  "timestamp": [1704067200],
+                  "indicators": { "quote": [{ "close": [100.0] }] }
+                }],
+                "error": null
+              }
+            }
+        """.trimIndent()
+
+        assertThatThrownBy {
+            provider.parseResponse(
+                body = json,
+                ticker = "VOO",
+                from = null,
+                to = LocalDate.parse("2024-01-03"),
+            )
+        }
+            .isInstanceOf(IllegalStateException::class.java)
+            .hasMessageContaining("granularity '3mo'")
+            .hasMessageContaining("expected 1d")
     }
 }

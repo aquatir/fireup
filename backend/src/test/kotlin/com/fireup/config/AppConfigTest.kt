@@ -17,7 +17,6 @@ class AppConfigTest {
         assertThat(config.priceSync.trackedTickers)
             .containsExactly("SPY", "VOO", "VTI", "VXUS", "QQQ", "QQQM", "SCHD", "SPMO")
         assertThat(config.priceSync.yahooBaseUrl).isEqualTo("https://query1.finance.yahoo.com")
-        assertThat(config.priceSync.stooqBaseUrl).isEqualTo("https://stooq.com")
     }
 
     @Test
@@ -58,14 +57,13 @@ class AppConfigTest {
     }
 
     @Test
-    fun `fromEnv reads price sync and provider overrides from env`() {
+    fun `fromEnv reads price sync and Yahoo provider overrides from env`() {
         val config = AppConfig.fromEnv(
             mapOf(
                 "PRICE_SYNC_ENABLED" to "false",
                 "PRICE_SYNC_INTERVAL_HOURS" to "6",
                 "TRACKED_TICKERS" to " voo, aapl ,voo ",
                 "YAHOO_BASE_URL" to "http://localhost:1234/",
-                "STOOQ_BASE_URL" to "http://localhost:5678/",
             ),
         )
 
@@ -73,7 +71,6 @@ class AppConfigTest {
         assertThat(config.priceSync.intervalHours).isEqualTo(6L)
         assertThat(config.priceSync.trackedTickers).containsExactly("VOO", "AAPL")
         assertThat(config.priceSync.yahooBaseUrl).isEqualTo("http://localhost:1234")
-        assertThat(config.priceSync.stooqBaseUrl).isEqualTo("http://localhost:5678")
     }
 
     @Test

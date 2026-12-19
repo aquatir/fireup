@@ -78,7 +78,7 @@ To keep market data simple and predictable (especially in anonymous mode where t
 
 | Need | Source |
 |---|---|
-| ETF prices (current and history, dividend-adjusted) | **Yahoo Finance** chart endpoint (unofficial, free, no key). **Tiingo** (free key) as fallback. |
+| ETF prices (current and history, dividend-adjusted) | **Yahoo Finance** chart endpoint (unofficial, free, no key). Yahoo is currently the only configured stock-price provider; failed syncs are retried on the next scheduled run. |
 | Crypto prices | **CoinGecko** (free API) |
 | Long-run historical returns (for Monte Carlo) | **Damodaran** annual returns (NYU, since 1928) and **Shiller** data (since 1871), imported into a Postgres table. |
 | Default return assumptions | Editable presets informed by Vanguard / BlackRock / JPMorgan capital market assumptions. |

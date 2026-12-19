@@ -21,7 +21,7 @@
 
 ### Net Worth Projection Calculator
 
-- [ ] Calculate expected return on 10, 30, all-time for popular FIRE tickers and project them
+- [x] Calculate expected return on 10, 30, all-time for popular FIRE tickers and project them
 - [x] Project net worth from FI target, planned withdrawal rate, monthly contributions, and asset split
 - [ ] Add custom events to the projection (transfers between assets, paying off liabilities, inheritance, bonuses, ESOP appreciation, etc.)
 - [ ] Extrapolate projections with common market scenarios (drawdowns, recessions, historical events such as the dot-com crisis, etc.)

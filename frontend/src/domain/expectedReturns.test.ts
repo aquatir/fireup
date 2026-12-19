@@ -118,7 +118,7 @@ describe('resolveTickerReturn', () => {
 
   it('falls back with a warning when the selected historical CAGR is out of range', () => {
     expect(
-      resolveTickerReturn({ ...latestReturn, return30y: 10.5 }, undefined, 0.07),
+      resolveTickerReturn({ ...latestReturn, return30y: 100.5 }, undefined, 0.07),
     ).toEqual({
       mode: '30y',
       rate: 0.07,

@@ -329,7 +329,7 @@ export function projectNetWorth(
   validateMonthlyContributions(monthlyContributions);
   for (const rate of Object.values(expectedReturns)) {
     if (!Number.isFinite(rate) || rate < MIN_ANNUAL_RATE || rate > MAX_ANNUAL_RATE) {
-      throw new RangeError('expectedReturns must be finite decimals between -1 and 10');
+      throw new RangeError('expectedReturns must be finite decimals between -1 and 100');
     }
   }
   const brokerageMonthlyContribution = monthlyContributions.brokerage;

@@ -36,7 +36,7 @@ const nonNegativeDecimalString = z
   .regex(NON_NEGATIVE_DECIMAL_PATTERN, 'Expected a non-negative decimal string');
 
 export const MIN_ANNUAL_RATE = -1;
-export const MAX_ANNUAL_RATE = 10;
+export const MAX_ANNUAL_RATE = 100;
 export const MIN_ANNUAL_RATE_PERCENT = MIN_ANNUAL_RATE * 100;
 export const MAX_ANNUAL_RATE_PERCENT = MAX_ANNUAL_RATE * 100;
 

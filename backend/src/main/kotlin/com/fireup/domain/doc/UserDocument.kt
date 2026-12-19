@@ -8,12 +8,12 @@ import java.math.BigDecimal
 import java.time.LocalDate
 
 private val MIN_ANNUAL_RATE = BigDecimal("-1")
-private val MAX_ANNUAL_RATE = BigDecimal("10")
+private val MAX_ANNUAL_RATE = BigDecimal("100")
 
 private fun requireSupportedAnnualRate(fieldName: String, value: BigDecimal?) {
     if (value == null) return
     require(value >= MIN_ANNUAL_RATE && value <= MAX_ANNUAL_RATE) {
-        "$fieldName must be between -1 and 10"
+        "$fieldName must be between -1 and 100"
     }
 }
 

@@ -127,11 +127,13 @@ class UserDocumentFixtureContractTest {
         }.isInstanceOf(IllegalArgumentException::class.java)
         val highReturn = ExpectedReturnSetting(mode = ReturnMode.CUSTOM, annualRate = BigDecimal("1.5"))
         assertThat(highReturn.annualRate).isEqualByComparingTo(BigDecimal("1.5"))
+        val maxReturn = ExpectedReturnSetting(mode = ReturnMode.CUSTOM, annualRate = BigDecimal("100"))
+        assertThat(maxReturn.annualRate).isEqualByComparingTo(BigDecimal("100"))
         assertThatThrownBy {
             ExpectedReturnSetting(mode = ReturnMode.CUSTOM, annualRate = BigDecimal("-1.01"))
         }.isInstanceOf(IllegalArgumentException::class.java)
         assertThatThrownBy {
-            ExpectedReturnSetting(mode = ReturnMode.CUSTOM, annualRate = BigDecimal("10.01"))
+            ExpectedReturnSetting(mode = ReturnMode.CUSTOM, annualRate = BigDecimal("100.01"))
         }.isInstanceOf(IllegalArgumentException::class.java)
     }
 
@@ -316,7 +318,7 @@ class UserDocumentFixtureContractTest {
         assertThatThrownBy { Brokerage(name = "Brokerage", balance = BigDecimal("-0.01")) }
             .isInstanceOf(IllegalArgumentException::class.java)
         assertThatThrownBy {
-            FixedDeposit(name = "CD", principal = BigDecimal.ZERO, annualRate = BigDecimal("10.1"))
+            FixedDeposit(name = "CD", principal = BigDecimal.ZERO, annualRate = BigDecimal("100.1"))
         }.isInstanceOf(IllegalArgumentException::class.java)
         FixedDeposit(name = "CD", principal = BigDecimal.ZERO, annualRate = BigDecimal("1.5"))
         assertThatThrownBy { Cash(name = "Cash", balance = BigDecimal.ZERO, annualRate = BigDecimal("-1.1")) }
@@ -328,7 +330,7 @@ class UserDocumentFixtureContractTest {
         Custom(name = "Custom", balance = BigDecimal.ZERO, annualRate = BigDecimal("1.5"))
         assertThatThrownBy {
             ReturnAssumptions(
-                brokerageAnnualReturn = BigDecimal("10.1"),
+                brokerageAnnualReturn = BigDecimal("100.1"),
                 fixedDepositAnnualReturn = BigDecimal("0.04"),
                 cashAnnualReturn = BigDecimal("0.01"),
             )

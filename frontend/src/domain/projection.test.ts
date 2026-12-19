@@ -611,7 +611,7 @@ describe('projectNetWorth', () => {
       projectNetWorth(document, { expectedReturns: { 'brokerage:VOO': -1.01 } }),
     ).toThrow(RangeError);
     expect(() =>
-      projectNetWorth(document, { expectedReturns: { 'brokerage:VOO': 10.01 } }),
+      projectNetWorth(document, { expectedReturns: { 'brokerage:VOO': 100.01 } }),
     ).toThrow(RangeError);
   });
 

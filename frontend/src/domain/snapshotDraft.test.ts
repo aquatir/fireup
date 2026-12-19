@@ -149,7 +149,9 @@ describe('snapshotDraft', () => {
   it('converts percentages to decimal rate strings and clamps them', () => {
     expect(percentToRateString(7.5)).toBe('0.075');
     expect(percentToRateString(150)).toBe('1.5');
-    expect(percentToRateString(1500)).toBe('10');
+    expect(percentToRateString(1500)).toBe('15');
+    expect(percentToRateString(10000)).toBe('100');
+    expect(percentToRateString(15000)).toBe('100');
     expect(percentToRateString(-150)).toBe('-1');
     expect(percentToRateString(-1500)).toBe('-1');
   });

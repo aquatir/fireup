@@ -230,12 +230,21 @@ describe('sample-user-document fixture contract', () => {
       UserDocumentSchema.parse(base).projectionSettings?.expectedReturns['brokerage:VOO']
         ?.annualRate,
     ).toBe('1.5');
+    expect(
+      UserDocumentSchema.parse({
+        ...base,
+        projectionSettings: {
+          ...base.projectionSettings,
+          expectedReturns: { 'brokerage:VOO': { mode: 'custom', annualRate: '100' } },
+        },
+      }).projectionSettings?.expectedReturns['brokerage:VOO']?.annualRate,
+    ).toBe('100');
     expect(() =>
       UserDocumentSchema.parse({
         ...base,
         projectionSettings: {
           ...base.projectionSettings,
-          expectedReturns: { 'brokerage:VOO': { mode: 'custom', annualRate: '10.01' } },
+          expectedReturns: { 'brokerage:VOO': { mode: 'custom', annualRate: '100.01' } },
         },
       }),
     ).toThrow();

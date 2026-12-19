@@ -70,7 +70,21 @@ function areProjectionSettingsEqual(
   if (leftKeys.length !== rightKeys.length) {
     return false;
   }
-  return leftKeys.every((key) => left.allocations[key] === right.allocations[key]);
+  if (!leftKeys.every((key) => left.allocations[key] === right.allocations[key])) {
+    return false;
+  }
+  const leftReturns = left.expectedReturns ?? {};
+  const rightReturns = right.expectedReturns ?? {};
+  const leftReturnKeys = Object.keys(leftReturns);
+  const rightReturnKeys = Object.keys(rightReturns);
+  if (leftReturnKeys.length !== rightReturnKeys.length) {
+    return false;
+  }
+  return leftReturnKeys.every((key) => {
+    const a = leftReturns[key];
+    const b = rightReturns[key];
+    return a?.mode === b?.mode && (a?.annualRate ?? null) === (b?.annualRate ?? null);
+  });
 }
 
 export interface PortfolioState {

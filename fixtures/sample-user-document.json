@@ -14,6 +14,10 @@
       "brokerage:VXUS": 30,
       "fixedDeposit": 20,
       "cash": 10
+    },
+    "expectedReturns": {
+      "brokerage:VOO": { "mode": "30y" },
+      "brokerage:VXUS": { "mode": "custom", "annualRate": "0.065" }
     }
   },
   "snapshots": [

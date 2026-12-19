@@ -97,6 +97,10 @@ describe('allocation helpers', () => {
       fixedDeposit: 400,
       cash: 100,
       custom: 0,
+      brokerageMonthlyContributions: {
+        VOO: 200,
+        VXUS: 300,
+      },
     });
   });
 

@@ -18,6 +18,10 @@ describe('sample-user-document fixture contract', () => {
         fixedDeposit: 20,
         cash: 10,
       },
+      expectedReturns: {
+        'brokerage:VOO': { mode: '30y' },
+        'brokerage:VXUS': { mode: 'custom', annualRate: '0.065' },
+      },
     });
   });
 
@@ -175,5 +179,26 @@ describe('sample-user-document fixture contract', () => {
       holdings: [],
     });
     expect(document.projectionSettings?.allocations).toEqual({});
+    expect(document.projectionSettings?.expectedReturns).toEqual({});
+  });
+
+  it('rejects a custom expected return without an annual rate', () => {
+    expect(() =>
+      UserDocumentSchema.parse({
+        schemaVersion: 1,
+        currency: 'USD',
+        assumptions: {
+          brokerageAnnualReturn: '0.07',
+          fixedDepositAnnualReturn: '0.0475',
+          cashAnnualReturn: '0.01',
+        },
+        snapshots: [],
+        projectionSettings: {
+          monthlyContribution: '1000.00',
+          fiTarget: '1000000.00',
+          expectedReturns: { 'brokerage:VOO': { mode: 'custom' } },
+        },
+      }),
+    ).toThrow();
   });
 });

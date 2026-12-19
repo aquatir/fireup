@@ -87,10 +87,24 @@ export const ReturnAssumptionsSchema = z.object({
   cashAnnualReturn: rateString,
 });
 
+export const ReturnModeSchema = z.enum(['30y', '10y', 'allTime', 'custom']);
+export type ReturnMode = z.infer<typeof ReturnModeSchema>;
+
+export const ExpectedReturnSettingSchema = z
+  .object({
+    mode: ReturnModeSchema,
+    annualRate: rateString.nullish(),
+  })
+  .refine((value) => value.mode !== 'custom' || value.annualRate != null, {
+    message: 'annualRate is required when mode is custom',
+  });
+export type ExpectedReturnSetting = z.infer<typeof ExpectedReturnSettingSchema>;
+
 export const ProjectionSettingsSchema = z.object({
   monthlyContribution: nonNegativeDecimalString,
   fiTarget: nonNegativeDecimalString,
   allocations: z.record(z.string(), z.number().int().min(0).max(100)).default({}),
+  expectedReturns: z.record(z.string(), ExpectedReturnSettingSchema).default({}),
 });
 
 export const PortfolioSnapshotSchema = z.object({

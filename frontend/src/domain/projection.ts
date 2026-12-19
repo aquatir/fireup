@@ -18,6 +18,8 @@ export interface MonthlyContributions {
   fixedDeposit: number;
   cash: number;
   custom: number;
+  /** Optional per-ticker brokerage monthly contributions keyed by uppercase ticker. */
+  brokerageMonthlyContributions?: Record<string, number>;
   /** Optional per-Custom-account monthly contributions keyed by account name. */
   customMonthlyContributions?: Record<string, number>;
 }
@@ -33,6 +35,11 @@ export interface ProjectionOptions {
   years?: number;
   fiTarget?: number;
   monthlyContributions?: MonthlyContributions;
+  /**
+   * Optional resolved annual return rates as decimals (e.g. 0.085 for 8.5%),
+   * keyed by allocation entry key (e.g. "brokerage:VOO", "brokerage", "custom:Private Equity").
+   */
+  expectedReturns?: Record<string, number>;
 }
 
 export interface ProjectionResult {
@@ -283,6 +290,7 @@ function validateMonthlyContributions(contributions: MonthlyContributions): void
     contributions.fixedDeposit,
     contributions.cash,
     contributions.custom,
+    ...Object.values(contributions.brokerageMonthlyContributions ?? {}),
     ...Object.values(contributions.customMonthlyContributions ?? {}),
   ];
   for (const value of values) {
@@ -306,14 +314,21 @@ export function projectNetWorth(
   const years = options.years ?? DEFAULT_PROJECTION_YEARS;
   const fiTarget = options.fiTarget ?? DEFAULT_FI_TARGET;
   const monthlyContributions = options.monthlyContributions ?? ZERO_MONTHLY_CONTRIBUTIONS;
+  const expectedReturns = options.expectedReturns ?? {};
 
   if (!Number.isInteger(years) || years < 1 || years > MAX_YEARS) {
     throw new RangeError(`years must be between 1 and ${MAX_YEARS}`);
   }
   validateMonthlyContributions(monthlyContributions);
+  for (const rate of Object.values(expectedReturns)) {
+    if (!Number.isFinite(rate) || Math.abs(rate) > 1) {
+      throw new RangeError('expectedReturns must be finite decimals between -1 and 1');
+    }
+  }
   const brokerageMonthlyContribution = monthlyContributions.brokerage;
   const fixedDepositMonthlyContribution = monthlyContributions.fixedDeposit;
   const cashMonthlyContribution = monthlyContributions.cash;
+  const explicitBrokerageContributions = monthlyContributions.brokerageMonthlyContributions;
   const explicitCustomContributions = monthlyContributions.customMonthlyContributions;
   const legacyCustomMonthlyContribution = monthlyContributions.custom;
 
@@ -341,10 +356,37 @@ export function projectNetWorth(
   const customNameOrder: string[] = [];
   const customPositionsByName = new Map<string, RatePosition[]>();
   const customBalanceByName = new Map<string, number>();
+  const brokerageTickerOrder: string[] = [];
+  const brokerageBalanceByTicker = new Map<string, number>();
+  let untickeredBrokerageBalance = 0;
   for (const account of latestSnapshot.accounts) {
     switch (account.type) {
-      case 'Brokerage':
+      case 'Brokerage': {
+        const balance = Number(account.balance);
+        const tickers = Array.from(
+          new Set(
+            account.holdings
+              .map((holding) => holding.ticker.trim().toUpperCase())
+              .filter((ticker) => ticker.length > 0),
+          ),
+        );
+        if (tickers.length === 0) {
+          untickeredBrokerageBalance += balance;
+        } else {
+          const perTicker = balance / tickers.length;
+          for (const ticker of tickers) {
+            if (!brokerageBalanceByTicker.has(ticker)) {
+              brokerageBalanceByTicker.set(ticker, 0);
+              brokerageTickerOrder.push(ticker);
+            }
+            brokerageBalanceByTicker.set(
+              ticker,
+              (brokerageBalanceByTicker.get(ticker) ?? 0) + perTicker,
+            );
+          }
+        }
         break;
+      }
       case 'FixedDeposit':
         fixedDepositPositions.push({
           balance: Number(account.principal),
@@ -367,9 +409,10 @@ export function projectNetWorth(
           customBalanceByName.set(name, 0);
         }
         const balance = Number(account.balance);
+        const overrideRate = expectedReturns[`custom:${name}`];
         positions.push({
           balance,
-          annualRate: Number(account.annualRate),
+          annualRate: overrideRate ?? Number(account.annualRate),
         });
         customBalanceByName.set(name, (customBalanceByName.get(name) ?? 0) + balance);
         break;
@@ -377,7 +420,54 @@ export function projectNetWorth(
     }
   }
 
-  let brokerage = latestBuckets.brokerage;
+  brokerageTickerOrder.sort();
+  const defaultBrokerageRate = Number(assumptions.brokerageAnnualReturn);
+  const brokerageTickerStates = new Map<string, BucketProjectionState>();
+  for (const ticker of brokerageTickerOrder) {
+    const balance = brokerageBalanceByTicker.get(ticker) ?? 0;
+    const rate = expectedReturns[`brokerage:${ticker}`] ?? defaultBrokerageRate;
+    brokerageTickerStates.set(
+      ticker,
+      createBucketState([{ balance, annualRate: rate }], rate, balance),
+    );
+  }
+  const untickeredBrokerageRate = expectedReturns.brokerage ?? defaultBrokerageRate;
+  const hasUntickeredBrokerageState =
+    untickeredBrokerageBalance > 0 || brokerageTickerOrder.length === 0;
+  let untickeredBrokerageState = hasUntickeredBrokerageState
+    ? createBucketState(
+        [{ balance: untickeredBrokerageBalance, annualRate: untickeredBrokerageRate }],
+        untickeredBrokerageRate,
+        untickeredBrokerageBalance,
+      )
+    : null;
+  const totalBrokeragePositionBalance =
+    Array.from(brokerageBalanceByTicker.values()).reduce((sum, balance) => sum + balance, 0) +
+    (hasUntickeredBrokerageState ? untickeredBrokerageBalance : 0);
+  const brokeragePositionCount =
+    brokerageTickerOrder.length + (hasUntickeredBrokerageState ? 1 : 0);
+  const fallbackBrokerageShare = (balance: number): number => {
+    if (brokeragePositionCount === 0) {
+      return 0;
+    }
+    if (totalBrokeragePositionBalance > 0) {
+      return brokerageMonthlyContribution * (balance / totalBrokeragePositionBalance);
+    }
+    return brokerageMonthlyContribution / brokeragePositionCount;
+  };
+  const brokerageContributionForTicker = (ticker: string): number => {
+    if (explicitBrokerageContributions) {
+      return explicitBrokerageContributions[ticker] ?? 0;
+    }
+    return fallbackBrokerageShare(brokerageBalanceByTicker.get(ticker) ?? 0);
+  };
+  const untickeredBrokerageContribution = (): number => {
+    if (explicitBrokerageContributions && brokerageTickerOrder.length > 0) {
+      return 0;
+    }
+    return fallbackBrokerageShare(untickeredBrokerageBalance);
+  };
+
   let fixedDepositState = createBucketState(
     fixedDepositPositions,
     Number(assumptions.fixedDepositAnnualReturn),
@@ -422,12 +512,22 @@ export function projectNetWorth(
   };
 
   for (let year = 1; year <= years; year += 1) {
-    brokerage = compoundMonths(
-      brokerage,
-      Number(assumptions.brokerageAnnualReturn),
-      brokerageMonthlyContribution,
-      12,
-    );
+    let brokerageTotal = 0;
+    for (const ticker of brokerageTickerOrder) {
+      const currentState = brokerageTickerStates.get(ticker)!;
+      const nextState = stepBucket(currentState, brokerageContributionForTicker(ticker), 12);
+      brokerageTickerStates.set(ticker, nextState);
+      brokerageTotal += bucketTotal(nextState);
+    }
+    if (untickeredBrokerageState) {
+      const nextState = stepBucket(
+        untickeredBrokerageState,
+        untickeredBrokerageContribution(),
+        12,
+      );
+      untickeredBrokerageState = nextState;
+      brokerageTotal += bucketTotal(nextState);
+    }
     fixedDepositState = stepBucket(fixedDepositState, fixedDepositMonthlyContribution, 12);
     cashState = stepBucket(cashState, cashMonthlyContribution, 12);
 
@@ -443,7 +543,7 @@ export function projectNetWorth(
     }
 
     const rounded = {
-      brokerage: round2(brokerage),
+      brokerage: round2(brokerageTotal),
       fixedDeposit: round2(bucketTotal(fixedDepositState)),
       cash: round2(bucketTotal(cashState)),
       custom: round2(customTotal),

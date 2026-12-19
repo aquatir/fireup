@@ -148,6 +148,10 @@ describe('usePortfolioStore', () => {
         fixedDeposit: 20,
         cash: 10,
       },
+      expectedReturns: {
+        'brokerage:VOO': { mode: '30y' as const },
+        'fixedDeposit': { mode: 'custom' as const, annualRate: '0.05' },
+      },
     };
 
     usePortfolioStore.getState().updateProjectionSettings(settings);
@@ -156,12 +160,37 @@ describe('usePortfolioStore', () => {
     expect(loadDocumentFromStorage().projectionSettings).toEqual(settings);
   });
 
+  it('detects expected return changes when comparing projection settings', () => {
+    usePortfolioStore.setState({ document: storedDocument });
+    const base = {
+      monthlyContribution: '1000.00',
+      fiTarget: '1000000.00',
+      allocations: { cash: 100 },
+    };
+    usePortfolioStore.getState().updateProjectionSettings({
+      ...base,
+      expectedReturns: { cash: { mode: 'custom', annualRate: '0.02' } },
+    });
+    const documentAfterFirstUpdate = usePortfolioStore.getState().document;
+
+    usePortfolioStore.getState().updateProjectionSettings({
+      ...base,
+      expectedReturns: { cash: { mode: 'custom', annualRate: '0.03' } },
+    });
+
+    expect(usePortfolioStore.getState().document).not.toBe(documentAfterFirstUpdate);
+    expect(usePortfolioStore.getState().document.projectionSettings?.expectedReturns).toEqual({
+      cash: { mode: 'custom', annualRate: '0.03' },
+    });
+  });
+
   it('does not rewrite state or storage when projection settings are unchanged', () => {
     usePortfolioStore.setState({ document: storedDocument });
     const settings = {
       monthlyContribution: '2500.00',
       fiTarget: '1500000.00',
       allocations: { cash: 100 },
+      expectedReturns: {},
     };
     usePortfolioStore.getState().updateProjectionSettings(settings);
     const documentAfterFirstUpdate = usePortfolioStore.getState().document;
@@ -171,6 +200,7 @@ describe('usePortfolioStore', () => {
       monthlyContribution: '2500.00',
       fiTarget: '1500000.00',
       allocations: { cash: 100 },
+      expectedReturns: {},
     });
 
     expect(usePortfolioStore.getState().document).toBe(documentAfterFirstUpdate);

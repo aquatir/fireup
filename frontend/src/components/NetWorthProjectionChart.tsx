@@ -1,6 +1,8 @@
 import { useMemo } from 'react';
 import { Alert, Badge, Card, Group, List, Text, Title } from '@mantine/core';
+import type { ExpectedReturnSetting } from '../api/userDocumentSchema';
 import type { AllocationEntry } from '../domain/allocation';
+import type { ExpectedReturnRowInfo } from '../domain/expectedReturns';
 import { customAccountLabel, summarizeFiTarget, type ProjectionResult } from '../domain/projection';
 import { formatMoney } from '../utils/format';
 import { EChart } from './EChart';
@@ -17,6 +19,8 @@ interface NetWorthProjectionChartProps {
   allocationPercents: Record<string, number>;
   onAllocationPercentsChange: (next: Record<string, number>) => void;
   allocationTotal: number;
+  returnInfoByKey: Record<string, ExpectedReturnRowInfo>;
+  onExpectedReturnChange: (key: string, setting: ExpectedReturnSetting) => void;
 }
 
 export function NetWorthProjectionChart({
@@ -29,6 +33,8 @@ export function NetWorthProjectionChart({
   allocationPercents,
   onAllocationPercentsChange,
   allocationTotal,
+  returnInfoByKey,
+  onExpectedReturnChange,
 }: NetWorthProjectionChartProps) {
   const option = useMemo(() => buildNetWorthChartOption(projection), [projection]);
   const fiSummary = useMemo(() => summarizeFiTarget(projection), [projection]);
@@ -62,6 +68,8 @@ export function NetWorthProjectionChart({
         allocationPercents={allocationPercents}
         onAllocationPercentsChange={onAllocationPercentsChange}
         allocationTotal={allocationTotal}
+        returnInfoByKey={returnInfoByKey}
+        onExpectedReturnChange={onExpectedReturnChange}
       />
 
       <EChart option={option} height={380} />

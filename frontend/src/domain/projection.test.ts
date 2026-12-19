@@ -390,6 +390,113 @@ describe('projectNetWorth', () => {
     expect(projected?.cash).toBe(0);
   });
 
+  it('projects each brokerage ticker at its expected return and sums them into brokerage', () => {
+    const tickerDocument = UserDocumentSchema.parse({
+      schemaVersion: 1,
+      currency: 'USD',
+      assumptions: document.assumptions,
+      snapshots: [
+        {
+          date: '2026-12-15',
+          accounts: [
+            {
+              type: 'Brokerage',
+              name: 'Brokerage',
+              balance: '20000.00',
+              holdings: [
+                { ticker: 'AAA', shares: '10' },
+                { ticker: 'BBB', shares: '10' },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+
+    const projection = projectNetWorth(tickerDocument, {
+      years: 1,
+      expectedReturns: { 'brokerage:AAA': 0.1, 'brokerage:BBB': 0.05 },
+    });
+
+    // 10,000 * 1.10 + 10,000 * 1.05 = 21,500
+    expect(projection.points[1]?.brokerage).toBe(21500);
+  });
+
+  it('routes explicit per-ticker monthly contributions to each ticker position', () => {
+    const tickerDocument = UserDocumentSchema.parse({
+      schemaVersion: 1,
+      currency: 'USD',
+      assumptions: document.assumptions,
+      snapshots: [
+        {
+          date: '2026-12-15',
+          accounts: [
+            {
+              type: 'Brokerage',
+              name: 'Brokerage',
+              balance: '20000.00',
+              holdings: [
+                { ticker: 'AAA', shares: '10' },
+                { ticker: 'BBB', shares: '10' },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+
+    const projection = projectNetWorth(tickerDocument, {
+      years: 1,
+      expectedReturns: { 'brokerage:AAA': 0.1, 'brokerage:BBB': 0.05 },
+      monthlyContributions: {
+        brokerage: 1200,
+        fixedDeposit: 0,
+        cash: 0,
+        custom: 0,
+        brokerageMonthlyContributions: { AAA: 1200, BBB: 0 },
+      },
+    });
+
+    // AAA: 10,000 at 10% + 1200/mo; BBB: 10,000 at 5% with no contributions.
+    expect(projection.points[1]?.brokerage ?? 0).toBeGreaterThan(21500);
+  });
+
+  it('overrides Custom account annualRate with an expected return setting', () => {
+    const customDocument = UserDocumentSchema.parse({
+      schemaVersion: 1,
+      currency: 'USD',
+      assumptions: document.assumptions,
+      snapshots: [
+        {
+          date: '2026-12-15',
+          accounts: [
+            {
+              type: 'Custom',
+              name: 'Private Equity',
+              balance: '10000.00',
+              annualRate: '0.09',
+            },
+          ],
+        },
+      ],
+    });
+
+    const projection = projectNetWorth(customDocument, {
+      years: 1,
+      expectedReturns: { 'custom:Private Equity': 0.12 },
+    });
+
+    expect(projection.points[1]?.custom).toBe(11200);
+  });
+
+  it('rejects expected returns outside the valid decimal range', () => {
+    expect(() =>
+      projectNetWorth(document, {
+        expectedReturns: { 'brokerage:VOO': 1.5 },
+      }),
+    ).toThrow(RangeError);
+  });
+
   it('rejects negative direct monthly contributions', () => {
     expect(() =>
       projectNetWorth(document, {

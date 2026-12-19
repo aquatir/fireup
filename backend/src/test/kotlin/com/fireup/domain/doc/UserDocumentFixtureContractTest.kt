@@ -64,6 +64,70 @@ class UserDocumentFixtureContractTest {
                 "cash" to 10,
             ),
         )
+        assertThat(settings.expectedReturns).containsExactlyInAnyOrderEntriesOf(
+            mapOf(
+                "brokerage:VOO" to ExpectedReturnSetting(mode = ReturnMode.THIRTY_YEAR, annualRate = null),
+                "brokerage:VXUS" to ExpectedReturnSetting(
+                    mode = ReturnMode.CUSTOM,
+                    annualRate = BigDecimal("0.065"),
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun `expectedReturns defaults to empty and validates custom settings`() {
+        val json = """
+            {
+              "schemaVersion": 1,
+              "currency": "USD",
+              "assumptions": {
+                "brokerageAnnualReturn": "0.07",
+                "fixedDepositAnnualReturn": "0.0475",
+                "cashAnnualReturn": "0.01"
+              },
+              "snapshots": [],
+              "projectionSettings": {
+                "monthlyContribution": "1000.00",
+                "fiTarget": "1000000.00"
+              }
+            }
+        """.trimIndent()
+
+        val document = objectMapper.readValue(json, UserDocument::class.java)
+        assertThat(document.projectionSettings!!.expectedReturns).isEmpty()
+
+        val documentWithReturns = document.copy(
+            projectionSettings = ProjectionSettings(
+                monthlyContribution = BigDecimal("1000.00"),
+                fiTarget = BigDecimal("1000000.00"),
+                expectedReturns = mapOf(
+                    "brokerage:VOO" to ExpectedReturnSetting(ReturnMode.THIRTY_YEAR),
+                    "custom:Private Equity" to ExpectedReturnSetting(
+                        ReturnMode.CUSTOM,
+                        BigDecimal("0.12"),
+                    ),
+                ),
+            ),
+        )
+        val tree = objectMapper.readTree(objectMapper.writeValueAsString(documentWithReturns))
+        val returnsNode = tree.path("projectionSettings").path("expectedReturns")
+        assertThat(returnsNode.path("brokerage:VOO").path("mode").asText()).isEqualTo("30y")
+        assertThat(returnsNode.path("custom:Private Equity").path("mode").asText()).isEqualTo("custom")
+        assertThat(returnsNode.path("custom:Private Equity").path("annualRate").decimalValue())
+            .isEqualByComparingTo(BigDecimal("0.12"))
+        val roundTrip = objectMapper.readValue(
+            objectMapper.writeValueAsString(documentWithReturns),
+            UserDocument::class.java,
+        )
+        assertThat(roundTrip).isEqualTo(documentWithReturns)
+
+        assertThatThrownBy {
+            ExpectedReturnSetting(mode = ReturnMode.CUSTOM, annualRate = null)
+        }.isInstanceOf(IllegalArgumentException::class.java)
+        assertThatThrownBy {
+            ExpectedReturnSetting(mode = ReturnMode.CUSTOM, annualRate = BigDecimal("1.5"))
+        }.isInstanceOf(IllegalArgumentException::class.java)
     }
 
     @Test

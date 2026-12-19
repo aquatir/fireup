@@ -168,6 +168,7 @@ export function toMonthlyContributions(
     custom: 0,
   };
   const customMonthlyContributions: Record<string, number> = {};
+  const brokerageMonthlyContributions: Record<string, number> = {};
   for (const entry of entries) {
     const percent = percents[entry.key] ?? 0;
     const amount = monthlyContribution * (percent / 100);
@@ -177,10 +178,18 @@ export function toMonthlyContributions(
       customMonthlyContributions[name] = (customMonthlyContributions[name] ?? 0) + amount;
     } else {
       contributions[entry.bucket] += amount;
+      if (entry.bucket === 'brokerage' && entry.key.startsWith('brokerage:')) {
+        const ticker = entry.key.slice('brokerage:'.length);
+        brokerageMonthlyContributions[ticker] =
+          (brokerageMonthlyContributions[ticker] ?? 0) + amount;
+      }
     }
   }
   if (Object.keys(customMonthlyContributions).length > 0) {
     contributions.customMonthlyContributions = customMonthlyContributions;
+  }
+  if (Object.keys(brokerageMonthlyContributions).length > 0) {
+    contributions.brokerageMonthlyContributions = brokerageMonthlyContributions;
   }
   return contributions;
 }

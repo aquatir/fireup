@@ -1,5 +1,9 @@
 import { useMemo, useState } from 'react';
-import type { PortfolioSnapshot, ProjectionSettings } from '../api/userDocumentSchema';
+import type {
+  ExpectedReturnSetting,
+  PortfolioSnapshot,
+  ProjectionSettings,
+} from '../api/userDocumentSchema';
 import {
   allocationTotalPercent,
   buildAllocationEntries,
@@ -46,9 +50,11 @@ export interface ProjectionSettingsHook {
   allocationPercents: Record<string, number>;
   allocationTotal: number;
   monthlyContributions: MonthlyContributions;
+  expectedReturns: Record<string, ExpectedReturnSetting>;
   handleMonthlyContributionChange: (value: number) => void;
   handleFiTargetChange: (value: number) => void;
   handleAllocationPercentsChange: (next: Record<string, number>) => void;
+  handleExpectedReturnChange: (key: string, setting: ExpectedReturnSetting) => void;
 }
 
 export function useProjectionSettings(
@@ -65,6 +71,9 @@ export function useProjectionSettings(
     const saved = savedSettings?.fiTarget;
     return saved != null ? Number(saved) : DEFAULT_FI_TARGET;
   });
+  const [expectedReturns, setExpectedReturns] = useState<Record<string, ExpectedReturnSetting>>(
+    () => savedSettings?.expectedReturns ?? {},
+  );
 
   const activeAllocations = useMemo(
     () => buildAllocationEntries(latestSnapshot),
@@ -130,6 +139,7 @@ export function useProjectionSettings(
     nextMonthlyContribution: number,
     nextFiTarget: number,
     nextPercents: Record<string, number>,
+    nextExpectedReturns: Record<string, ExpectedReturnSetting> = expectedReturns,
   ) => {
     const allocations: Record<string, number> = {};
     for (const entry of activeAllocations) {
@@ -140,6 +150,7 @@ export function useProjectionSettings(
       monthlyContribution: toMoneyString(nextMonthlyContribution),
       fiTarget: toMoneyString(nextFiTarget),
       allocations,
+      expectedReturns: nextExpectedReturns,
     };
     updateProjectionSettings(nextSettings);
   };
@@ -173,6 +184,17 @@ export function useProjectionSettings(
     }
   };
 
+  const handleExpectedReturnChange = (key: string, setting: ExpectedReturnSetting) => {
+    const next = { ...expectedReturns, [key]: setting };
+    setExpectedReturns(next);
+    persistProjectionSettings(
+      monthlyContribution,
+      fiTarget,
+      effectiveAllocation.validPercents,
+      next,
+    );
+  };
+
   return {
     monthlyContribution,
     fiTarget,
@@ -180,8 +202,10 @@ export function useProjectionSettings(
     allocationPercents: effectiveAllocation.percents,
     allocationTotal,
     monthlyContributions,
+    expectedReturns,
     handleMonthlyContributionChange,
     handleFiTargetChange,
     handleAllocationPercentsChange,
+    handleExpectedReturnChange,
   };
 }

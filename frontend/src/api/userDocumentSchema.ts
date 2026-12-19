@@ -35,10 +35,21 @@ const nonNegativeDecimalString = z
   .string()
   .regex(NON_NEGATIVE_DECIMAL_PATTERN, 'Expected a non-negative decimal string');
 
+export const MIN_ANNUAL_RATE = -1;
+export const MAX_ANNUAL_RATE = 10;
+export const MIN_ANNUAL_RATE_PERCENT = MIN_ANNUAL_RATE * 100;
+export const MAX_ANNUAL_RATE_PERCENT = MAX_ANNUAL_RATE * 100;
+
 const rateString = z
   .string()
   .regex(SIGNED_DECIMAL_PATTERN, 'Expected a signed decimal string')
-  .refine((value) => Math.abs(Number(value)) <= 1, 'Rate must be between -1.0 and 1.0');
+  .refine(
+    (value) => {
+      const numeric = Number(value);
+      return numeric >= MIN_ANNUAL_RATE && numeric <= MAX_ANNUAL_RATE;
+    },
+    `Rate must be between ${MIN_ANNUAL_RATE} and ${MAX_ANNUAL_RATE}`,
+  );
 
 export const HoldingSchema = z.object({
   ticker: z.string().min(1),

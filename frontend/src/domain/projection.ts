@@ -1,4 +1,10 @@
-import type { PortfolioSnapshot, ReturnAssumptions, UserDocument } from '../api/userDocumentSchema';
+import {
+  MAX_ANNUAL_RATE,
+  MIN_ANNUAL_RATE,
+  type PortfolioSnapshot,
+  type ReturnAssumptions,
+  type UserDocument,
+} from '../api/userDocumentSchema';
 import { computeBrokerageMix } from './brokerageMix';
 import { localTodayIsoDate } from '../utils/format';
 
@@ -322,8 +328,8 @@ export function projectNetWorth(
   }
   validateMonthlyContributions(monthlyContributions);
   for (const rate of Object.values(expectedReturns)) {
-    if (!Number.isFinite(rate) || Math.abs(rate) > 1) {
-      throw new RangeError('expectedReturns must be finite decimals between -1 and 1');
+    if (!Number.isFinite(rate) || rate < MIN_ANNUAL_RATE || rate > MAX_ANNUAL_RATE) {
+      throw new RangeError('expectedReturns must be finite decimals between -1 and 10');
     }
   }
   const brokerageMonthlyContribution = monthlyContributions.brokerage;

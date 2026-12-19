@@ -577,11 +577,41 @@ describe('projectNetWorth', () => {
     expect(projection.points[1]?.custom).toBe(11200);
   });
 
-  it('rejects expected returns outside the valid decimal range', () => {
+  it('supports expected returns above 100 percent', () => {
+    const highGrowthDocument = UserDocumentSchema.parse({
+      schemaVersion: 1,
+      currency: 'USD',
+      assumptions: document.assumptions,
+      snapshots: [
+        {
+          date: '2026-12-15',
+          accounts: [
+            {
+              type: 'Brokerage',
+              name: 'Brokerage',
+              balance: '10000.00',
+              holdings: [{ ticker: 'AAA', shares: '10' }],
+            },
+          ],
+        },
+      ],
+    });
+
+    const projection = projectNetWorth(highGrowthDocument, {
+      years: 1,
+      expectedReturns: { 'brokerage:AAA': 1.5 },
+    });
+
+    // 10,000 * (1 + 1.5) = 25,000 after one year
+    expect(projection.points[1]?.brokerage).toBe(25000);
+  });
+
+  it('rejects expected returns outside the supported range', () => {
     expect(() =>
-      projectNetWorth(document, {
-        expectedReturns: { 'brokerage:VOO': 1.5 },
-      }),
+      projectNetWorth(document, { expectedReturns: { 'brokerage:VOO': -1.01 } }),
+    ).toThrow(RangeError);
+    expect(() =>
+      projectNetWorth(document, { expectedReturns: { 'brokerage:VOO': 10.01 } }),
     ).toThrow(RangeError);
   });
 

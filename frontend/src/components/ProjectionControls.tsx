@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Badge, Button, Group, NumberInput, Paper, Stack, Text, Tooltip } from '@mantine/core';
-import type { ExpectedReturnSetting, ReturnMode } from '../api/userDocumentSchema';
+import {
+  MAX_ANNUAL_RATE_PERCENT,
+  MIN_ANNUAL_RATE_PERCENT,
+  type ExpectedReturnSetting,
+  type ReturnMode,
+} from '../api/userDocumentSchema';
 import type { AllocationEntry } from '../domain/allocation';
 import type { ExpectedReturnRowInfo } from '../domain/expectedReturns';
 import { percentToRateString } from '../domain/snapshotDraft';
@@ -248,8 +253,8 @@ export function ProjectionControls({
                         label="Expected return"
                         suffix="%"
                         decimalScale={2}
-                        min={-100}
-                        max={100}
+                        min={MIN_ANNUAL_RATE_PERCENT}
+                        max={MAX_ANNUAL_RATE_PERCENT}
                         step={0.5}
                         allowNegative
                         width={130}

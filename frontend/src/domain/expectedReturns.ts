@@ -1,8 +1,12 @@
 import type { LatestStockReturnResponse } from '../api/returnsApi';
-import type {
-  ExpectedReturnSetting,
-  PortfolioSnapshot,
-  ReturnMode,
+import {
+  MAX_ANNUAL_RATE,
+  MAX_ANNUAL_RATE_PERCENT,
+  MIN_ANNUAL_RATE,
+  MIN_ANNUAL_RATE_PERCENT,
+  type ExpectedReturnSetting,
+  type PortfolioSnapshot,
+  type ReturnMode,
 } from '../api/userDocumentSchema';
 import type { AllocationEntry } from './allocation';
 
@@ -44,12 +48,12 @@ export const WARNING_UNDER_10Y_USING_ALL_TIME =
 export const WARNING_NO_HISTORY_USING_DEFAULT =
   'No historical return data is available for this ticker. Using the default return assumption.';
 export const WARNING_UNSUPPORTED_HISTORY_USING_DEFAULT =
-  'Historical CAGR is outside the supported projection range (-100% to 100%). Using the default return assumption.';
+  `Historical CAGR is outside the supported projection range (${MIN_ANNUAL_RATE_PERCENT}% to ${MAX_ANNUAL_RATE_PERCENT}%). Using the default return assumption.`;
 export const WARNING_FETCH_ERROR_USING_DEFAULT =
   'Unable to load historical return data for this ticker. Using the default return assumption.';
 
 function isSupportedProjectionRate(rate: number): boolean {
-  return Number.isFinite(rate) && Math.abs(rate) <= 1;
+  return Number.isFinite(rate) && rate >= MIN_ANNUAL_RATE && rate <= MAX_ANNUAL_RATE;
 }
 
 export function resolveTickerReturn(

@@ -94,12 +94,12 @@ describe('resolveTickerReturn', () => {
     });
   });
 
-  it('falls back with a warning when the selected historical CAGR is out of range', () => {
+  it('accepts historical CAGR above 100 percent', () => {
     expect(resolveTickerReturn({ ...latestReturn, return30y: 1.5 }, undefined, 0.07)).toEqual({
       mode: '30y',
-      rate: 0.07,
-      resolvedFrom: 'fallback',
-      warning: WARNING_UNSUPPORTED_HISTORY_USING_DEFAULT,
+      rate: 1.5,
+      resolvedFrom: '30y',
+      warning: null,
     });
 
     expect(
@@ -108,6 +108,17 @@ describe('resolveTickerReturn', () => {
         undefined,
         0.07,
       ),
+    ).toEqual({
+      mode: '30y',
+      rate: 3,
+      resolvedFrom: 'allTime',
+      warning: WARNING_UNDER_10Y_USING_ALL_TIME,
+    });
+  });
+
+  it('falls back with a warning when the selected historical CAGR is out of range', () => {
+    expect(
+      resolveTickerReturn({ ...latestReturn, return30y: 10.5 }, undefined, 0.07),
     ).toEqual({
       mode: '30y',
       rate: 0.07,
@@ -199,6 +210,42 @@ describe('resolveProjectionReturns', () => {
     });
 
     expect(resolution.resolvedExpectedReturns['custom:PE']).toBe(0.1);
+  });
+
+  it('passes historical CAGR above 100 percent through to projection resolution', () => {
+    const snapshot: PortfolioSnapshot = {
+      date: '2026-12-15',
+      accounts: [
+        {
+          type: 'Brokerage',
+          name: 'Brokerage',
+          balance: '10000.00',
+          holdings: [{ ticker: 'NVDA', shares: '10' }],
+        },
+      ],
+    };
+    const resolution = resolveProjectionReturns({
+      activeAllocations: buildAllocationEntries(snapshot),
+      latestSnapshot: snapshot,
+      expectedReturns: {},
+      returnsByTicker: {
+        NVDA: {
+          ticker: 'NVDA',
+          priceDate: '2026-12-11',
+          returnFullTime: 1.5,
+          return30y: 1.5,
+          return10y: 1.25,
+        },
+      },
+      fallbackBrokerageRate: 0.07,
+    });
+
+    expect(resolution.resolvedExpectedReturns['brokerage:NVDA']).toBe(1.5);
+    expect(resolution.returnInfoByKey['brokerage:NVDA']).toMatchObject({
+      kind: 'ticker',
+      effectiveRate: 1.5,
+      warning: null,
+    });
   });
 
   it('marks fixed deposit and cash rows as readonly and resolves ticker fallbacks', () => {

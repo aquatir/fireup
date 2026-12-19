@@ -61,6 +61,31 @@ describe('returnsApi', () => {
     });
   });
 
+  it('parses historical returns above 100 percent', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ticker: 'NVDA',
+          priceDate: '2026-12-11',
+          returnFullTime: '1.5',
+          return30y: null,
+          return10y: 1.25,
+        }),
+      }),
+    );
+
+    await expect(fetchLatestReturn('NVDA')).resolves.toEqual({
+      ticker: 'NVDA',
+      priceDate: '2026-12-11',
+      returnFullTime: 1.5,
+      return30y: null,
+      return10y: 1.25,
+    });
+  });
+
   it('rejects empty or whitespace-only return strings instead of coercing to 0', () => {
     const base = {
       ticker: 'VOO',

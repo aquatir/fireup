@@ -139,6 +139,21 @@ describe('ProjectionControls', () => {
     });
   });
 
+  it('allows entering an expected return above 100 percent', async () => {
+    const onExpectedReturnChange = vi.fn();
+    await renderControls(baseProps({ onExpectedReturnChange }));
+
+    const input = expectedReturnInput();
+    await act(async () => {
+      setInputValue(input, '150');
+    });
+
+    expect(onExpectedReturnChange).toHaveBeenCalledWith('brokerage:VOO', {
+      mode: 'custom',
+      annualRate: '1.5',
+    });
+  });
+
   it('calls onExpectedReturnChange when a ticker preset is clicked', async () => {
     const onExpectedReturnChange = vi.fn();
     await renderControls(baseProps({ onExpectedReturnChange }));

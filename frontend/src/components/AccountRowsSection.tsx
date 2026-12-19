@@ -1,4 +1,5 @@
 import { Button, Group, NumberInput, Stack, TextInput, Title } from '@mantine/core';
+import { MAX_ANNUAL_RATE_PERCENT, MIN_ANNUAL_RATE_PERCENT } from '../api/userDocumentSchema';
 
 export interface EditableAccountRow {
   id: string;
@@ -63,8 +64,8 @@ export function AccountRowsSection<T extends EditableAccountRow>({
             <NumberInput
               label={rateLabel}
               suffix="%"
-              min={-100}
-              max={100}
+              min={MIN_ANNUAL_RATE_PERCENT}
+              max={MAX_ANNUAL_RATE_PERCENT}
               decimalScale={2}
               value={row.annualRatePercent}
               onChange={(value) => onRateChange(row, value)}

@@ -201,4 +201,56 @@ describe('sample-user-document fixture contract', () => {
       }),
     ).toThrow();
   });
+
+  it('accepts rates above 100 percent and rejects values outside the supported range', () => {
+    const base = {
+      schemaVersion: 1,
+      currency: 'USD',
+      assumptions: {
+        brokerageAnnualReturn: '0.07',
+        fixedDepositAnnualReturn: '0.0475',
+        cashAnnualReturn: '0.01',
+      },
+      snapshots: [
+        {
+          date: '2026-12-15',
+          accounts: [
+            { type: 'Custom', name: 'High Growth', balance: '10000.00', annualRate: '1.5' },
+          ],
+        },
+      ],
+      projectionSettings: {
+        monthlyContribution: '0.00',
+        fiTarget: '0.00',
+        expectedReturns: { 'brokerage:VOO': { mode: 'custom', annualRate: '1.5' } },
+      },
+    };
+
+    expect(
+      UserDocumentSchema.parse(base).projectionSettings?.expectedReturns['brokerage:VOO']
+        ?.annualRate,
+    ).toBe('1.5');
+    expect(() =>
+      UserDocumentSchema.parse({
+        ...base,
+        projectionSettings: {
+          ...base.projectionSettings,
+          expectedReturns: { 'brokerage:VOO': { mode: 'custom', annualRate: '10.01' } },
+        },
+      }),
+    ).toThrow();
+    expect(() =>
+      UserDocumentSchema.parse({
+        ...base,
+        snapshots: [
+          {
+            ...base.snapshots[0],
+            accounts: [
+              { type: 'Custom', name: 'Bad', balance: '1000.00', annualRate: '-1.01' },
+            ],
+          },
+        ],
+      }),
+    ).toThrow();
+  });
 });

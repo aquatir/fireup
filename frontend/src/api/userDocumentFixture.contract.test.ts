@@ -18,6 +18,10 @@ describe('sample-user-document fixture contract', () => {
         fixedDeposit: 20,
         cash: 10,
       },
+      expectedReturns: {
+        'brokerage:VOO': { mode: '30y' },
+        'brokerage:VXUS': { mode: 'custom', annualRate: '0.065' },
+      },
     });
   });
 
@@ -175,5 +179,87 @@ describe('sample-user-document fixture contract', () => {
       holdings: [],
     });
     expect(document.projectionSettings?.allocations).toEqual({});
+    expect(document.projectionSettings?.expectedReturns).toEqual({});
+  });
+
+  it('rejects a custom expected return without an annual rate', () => {
+    expect(() =>
+      UserDocumentSchema.parse({
+        schemaVersion: 1,
+        currency: 'USD',
+        assumptions: {
+          brokerageAnnualReturn: '0.07',
+          fixedDepositAnnualReturn: '0.0475',
+          cashAnnualReturn: '0.01',
+        },
+        snapshots: [],
+        projectionSettings: {
+          monthlyContribution: '1000.00',
+          fiTarget: '1000000.00',
+          expectedReturns: { 'brokerage:VOO': { mode: 'custom' } },
+        },
+      }),
+    ).toThrow();
+  });
+
+  it('accepts rates above 100 percent and rejects values outside the supported range', () => {
+    const base = {
+      schemaVersion: 1,
+      currency: 'USD',
+      assumptions: {
+        brokerageAnnualReturn: '0.07',
+        fixedDepositAnnualReturn: '0.0475',
+        cashAnnualReturn: '0.01',
+      },
+      snapshots: [
+        {
+          date: '2026-12-15',
+          accounts: [
+            { type: 'Custom', name: 'High Growth', balance: '10000.00', annualRate: '1.5' },
+          ],
+        },
+      ],
+      projectionSettings: {
+        monthlyContribution: '0.00',
+        fiTarget: '0.00',
+        expectedReturns: { 'brokerage:VOO': { mode: 'custom', annualRate: '1.5' } },
+      },
+    };
+
+    expect(
+      UserDocumentSchema.parse(base).projectionSettings?.expectedReturns['brokerage:VOO']
+        ?.annualRate,
+    ).toBe('1.5');
+    expect(
+      UserDocumentSchema.parse({
+        ...base,
+        projectionSettings: {
+          ...base.projectionSettings,
+          expectedReturns: { 'brokerage:VOO': { mode: 'custom', annualRate: '100' } },
+        },
+      }).projectionSettings?.expectedReturns['brokerage:VOO']?.annualRate,
+    ).toBe('100');
+    expect(() =>
+      UserDocumentSchema.parse({
+        ...base,
+        projectionSettings: {
+          ...base.projectionSettings,
+          expectedReturns: { 'brokerage:VOO': { mode: 'custom', annualRate: '100.01' } },
+        },
+      }),
+    ).toThrow();
+    expect(() =>
+      UserDocumentSchema.parse({
+        ...base,
+        snapshots: [
+          {
+            ...base.snapshots[0],
+            accounts: [
+              { type: 'Custom', name: 'Bad', balance: '1000.00', annualRate: '-1.01' },
+            ],
+          },
+        ],
+      }),
+    ).toThrow();
   });
 });

@@ -8,6 +8,7 @@ import {
   draftToSnapshot,
   loadSnapshotDraft,
   numericValue,
+  percentToRateString,
   saveSnapshotDraft,
   snapshotToDraft,
   valuateHoldings,
@@ -143,6 +144,16 @@ describe('snapshotDraft', () => {
     const roundTripped = draftToSnapshot(draftData, 12000);
 
     expect(roundTripped).toEqual(snapshot);
+  });
+
+  it('converts percentages to decimal rate strings and clamps them', () => {
+    expect(percentToRateString(7.5)).toBe('0.075');
+    expect(percentToRateString(150)).toBe('1.5');
+    expect(percentToRateString(1500)).toBe('15');
+    expect(percentToRateString(10000)).toBe('100');
+    expect(percentToRateString(15000)).toBe('100');
+    expect(percentToRateString(-150)).toBe('-1');
+    expect(percentToRateString(-1500)).toBe('-1');
   });
 
   it('parses numeric strings and ignores blank or non-numeric values', () => {

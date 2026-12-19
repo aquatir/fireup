@@ -1,10 +1,21 @@
 package com.fireup.domain.doc
 
+import com.fasterxml.jackson.annotation.JsonProperty
 import com.fasterxml.jackson.annotation.JsonSubTypes
 import com.fasterxml.jackson.annotation.JsonTypeInfo
 import com.fireup.domain.Currency
 import java.math.BigDecimal
 import java.time.LocalDate
+
+private val MIN_ANNUAL_RATE = BigDecimal("-1")
+private val MAX_ANNUAL_RATE = BigDecimal("100")
+
+private fun requireSupportedAnnualRate(fieldName: String, value: BigDecimal?) {
+    if (value == null) return
+    require(value >= MIN_ANNUAL_RATE && value <= MAX_ANNUAL_RATE) {
+        "$fieldName must be between -1 and 100"
+    }
+}
 
 data class Holding(
     val ticker: String,
@@ -47,7 +58,7 @@ data class FixedDeposit(
     init {
         require(name.isNotBlank()) { "FixedDeposit name must not be blank" }
         require(principal >= BigDecimal.ZERO) { "FixedDeposit principal must be non-negative" }
-        require(annualRate.abs() <= BigDecimal.ONE) { "FixedDeposit annualRate must be between -1 and 1" }
+        requireSupportedAnnualRate("FixedDeposit annualRate", annualRate)
     }
 }
 
@@ -59,9 +70,7 @@ data class Cash(
     init {
         require(name.isNotBlank()) { "Cash name must not be blank" }
         require(balance >= BigDecimal.ZERO) { "Cash balance must be non-negative" }
-        require(annualRate == null || annualRate.abs() <= BigDecimal.ONE) {
-            "Cash annualRate must be between -1 and 1"
-        }
+        requireSupportedAnnualRate("Cash annualRate", annualRate)
     }
 }
 
@@ -73,7 +82,7 @@ data class Custom(
     init {
         require(name.isNotBlank()) { "Custom name must not be blank" }
         require(balance >= BigDecimal.ZERO) { "Custom balance must be non-negative" }
-        require(annualRate.abs() <= BigDecimal.ONE) { "Custom annualRate must be between -1 and 1" }
+        requireSupportedAnnualRate("Custom annualRate", annualRate)
     }
 }
 
@@ -83,15 +92,35 @@ data class ReturnAssumptions(
     val cashAnnualReturn: BigDecimal,
 ) {
     init {
-        require(brokerageAnnualReturn.abs() <= BigDecimal.ONE) {
-            "brokerageAnnualReturn must be between -1 and 1"
+        requireSupportedAnnualRate("brokerageAnnualReturn", brokerageAnnualReturn)
+        requireSupportedAnnualRate("fixedDepositAnnualReturn", fixedDepositAnnualReturn)
+        requireSupportedAnnualRate("cashAnnualReturn", cashAnnualReturn)
+    }
+}
+
+enum class ReturnMode {
+    @JsonProperty("30y")
+    THIRTY_YEAR,
+
+    @JsonProperty("10y")
+    TEN_YEAR,
+
+    @JsonProperty("allTime")
+    ALL_TIME,
+
+    @JsonProperty("custom")
+    CUSTOM,
+}
+
+data class ExpectedReturnSetting(
+    val mode: ReturnMode,
+    val annualRate: BigDecimal? = null,
+) {
+    init {
+        if (mode == ReturnMode.CUSTOM) {
+            require(annualRate != null) { "annualRate is required when mode is custom" }
         }
-        require(fixedDepositAnnualReturn.abs() <= BigDecimal.ONE) {
-            "fixedDepositAnnualReturn must be between -1 and 1"
-        }
-        require(cashAnnualReturn.abs() <= BigDecimal.ONE) {
-            "cashAnnualReturn must be between -1 and 1"
-        }
+        requireSupportedAnnualRate("ExpectedReturnSetting annualRate", annualRate)
     }
 }
 
@@ -99,6 +128,7 @@ data class ProjectionSettings(
     val monthlyContribution: BigDecimal,
     val fiTarget: BigDecimal,
     val allocations: Map<String, Int> = emptyMap(),
+    val expectedReturns: Map<String, ExpectedReturnSetting> = emptyMap(),
 ) {
     init {
         require(monthlyContribution >= BigDecimal.ZERO) {

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Alert, Stack, Tabs, Text, Title } from '@mantine/core';
+import { Alert, Button, Group, Stack, Tabs, Text, Title } from '@mantine/core';
 import type { PortfolioSnapshot } from '../api/userDocumentSchema';
 import { AccountsSnapshotCard } from '../components/AccountsSnapshotCard';
 import { AppLayout } from '../components/AppLayout';
@@ -8,12 +8,15 @@ import { NetWorthProjectionChart } from '../components/NetWorthProjectionChart';
 import { PortfolioMetricsGrid, type Metric } from '../components/PortfolioMetricsGrid';
 import { SnapshotEditorModal } from '../components/SnapshotEditorModal';
 import { accountRows, snapshotTotalValue } from '../domain/accountRows';
+import type { AllocationEntry } from '../domain/allocation';
+import { resolveProjectionReturns } from '../domain/expectedReturns';
 import {
   DEFAULT_PROJECTION_YEARS,
   getLatestSnapshotOrNull,
   projectNetWorth,
 } from '../domain/projection';
 import { useProjectionSettings } from '../hooks/useProjectionSettings';
+import { useTickerReturns } from '../hooks/useTickerReturns';
 import { usePortfolioStore } from '../store/usePortfolioStore';
 import { formatMoney } from '../utils/format';
 
@@ -45,10 +48,45 @@ export function HomePage() {
     allocationPercents,
     allocationTotal,
     monthlyContributions,
+    expectedReturns,
     handleMonthlyContributionChange,
     handleFiTargetChange,
     handleAllocationPercentsChange,
+    handleExpectedReturnChange,
   } = useProjectionSettings(latestSnapshot);
+
+  const activeTickers = useMemo(
+    () =>
+      activeAllocations
+        .filter(
+          (entry): entry is Extract<AllocationEntry, { kind: 'brokerageTicker' }> =>
+            entry.kind === 'brokerageTicker',
+        )
+        .map((entry) => entry.ticker),
+    [activeAllocations],
+  );
+  const { returnsByTicker, errorsByTicker, resetErrors } = useTickerReturns(activeTickers);
+  const hasReturnErrors = Object.keys(errorsByTicker).length > 0;
+
+  const { returnInfoByKey, resolvedExpectedReturns } = useMemo(
+    () =>
+      resolveProjectionReturns({
+        activeAllocations,
+        latestSnapshot,
+        expectedReturns,
+        returnsByTicker,
+        errorsByTicker,
+        fallbackBrokerageRate: Number(document.assumptions.brokerageAnnualReturn),
+      }),
+    [
+      activeAllocations,
+      document.assumptions.brokerageAnnualReturn,
+      errorsByTicker,
+      expectedReturns,
+      latestSnapshot,
+      returnsByTicker,
+    ],
+  );
 
   // Projections are computed locally in the browser.
   const projection = useMemo(
@@ -58,9 +96,10 @@ export function HomePage() {
             years: DEFAULT_PROJECTION_YEARS,
             fiTarget,
             monthlyContributions,
+            expectedReturns: resolvedExpectedReturns,
           })
         : null,
-    [document, latestSnapshot, fiTarget, monthlyContributions],
+    [document, latestSnapshot, fiTarget, monthlyContributions, resolvedExpectedReturns],
   );
 
   const latestActualPoint =
@@ -182,6 +221,19 @@ export function HomePage() {
             {projection && latestSnapshot ? (
               <Stack gap="lg">
                 <PortfolioMetricsGrid metrics={metrics} />
+                {hasReturnErrors && (
+                  <Alert color="yellow" variant="light" title="Historical returns unavailable">
+                    <Group justify="space-between" align="center" gap="sm">
+                      <Text size="sm">
+                        Some tickers could not load historical returns. Using default return
+                        assumptions.
+                      </Text>
+                      <Button size="xs" variant="light" color="yellow" onClick={resetErrors}>
+                        Retry
+                      </Button>
+                    </Group>
+                  </Alert>
+                )}
                 <NetWorthProjectionChart
                   projection={projection}
                   monthlyContribution={monthlyContribution}
@@ -192,6 +244,8 @@ export function HomePage() {
                   allocationPercents={allocationPercents}
                   onAllocationPercentsChange={handleAllocationPercentsChange}
                   allocationTotal={allocationTotal}
+                  returnInfoByKey={returnInfoByKey}
+                  onExpectedReturnChange={handleExpectedReturnChange}
                 />
               </Stack>
             ) : (

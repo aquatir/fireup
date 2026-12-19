@@ -1,43 +1,59 @@
 import type { PortfolioSnapshot } from '../api/userDocumentSchema';
+import { computeBrokerageMix } from './brokerageMix';
 import { customAccountLabel, type MonthlyContributions } from './projection';
 
 export type BucketKey = 'brokerage' | 'fixedDeposit' | 'cash' | 'custom';
 
-export interface AllocationEntry {
-  key: string;
-  label: string;
-  bucket: BucketKey;
-  weight: number;
-}
+export type AllocationEntry =
+  | {
+      kind: 'brokerageTicker';
+      key: string;
+      label: string;
+      bucket: 'brokerage';
+      ticker: string;
+      weight: number;
+    }
+  | {
+      kind: 'brokerageUntickered';
+      key: 'brokerage';
+      label: string;
+      bucket: 'brokerage';
+      weight: number;
+    }
+  | {
+      kind: 'fixedDeposit';
+      key: 'fixedDeposit';
+      label: string;
+      bucket: 'fixedDeposit';
+      weight: number;
+    }
+  | {
+      kind: 'cash';
+      key: 'cash';
+      label: string;
+      bucket: 'cash';
+      weight: number;
+    }
+  | {
+      kind: 'custom';
+      key: string;
+      label: string;
+      bucket: 'custom';
+      accountName: string;
+      weight: number;
+    };
 
 export function buildAllocationEntries(snapshot: PortfolioSnapshot | null): AllocationEntry[] {
   if (!snapshot) {
     return [];
   }
-  const present: Record<Exclude<BucketKey, 'custom'>, boolean> = {
-    brokerage: false,
-    fixedDeposit: false,
-    cash: false,
-  };
-  const balances: Record<Exclude<BucketKey, 'custom'>, number> = {
-    brokerage: 0,
-    fixedDeposit: 0,
-    cash: 0,
-  };
-  const tickers = new Set<string>();
+  const present = { fixedDeposit: false, cash: false };
+  const balances = { fixedDeposit: 0, cash: 0 };
   const customBalances = new Map<string, number>();
 
   for (const account of snapshot.accounts) {
     switch (account.type) {
       case 'Brokerage':
-        present.brokerage = true;
-        balances.brokerage += Number(account.balance);
-        for (const holding of account.holdings) {
-          const ticker = holding.ticker.trim().toUpperCase();
-          if (ticker) {
-            tickers.add(ticker);
-          }
-        }
         break;
       case 'FixedDeposit':
         present.fixedDeposit = true;
@@ -56,30 +72,36 @@ export function buildAllocationEntries(snapshot: PortfolioSnapshot | null): Allo
   }
 
   const entries: AllocationEntry[] = [];
+  const brokerageMix = computeBrokerageMix(snapshot);
 
-  if (present.brokerage) {
-    const sortedTickers = Array.from(tickers).sort();
-    if (sortedTickers.length > 0) {
-      const perTicker = balances.brokerage / sortedTickers.length;
-      for (const ticker of sortedTickers) {
-        entries.push({
-          key: `brokerage:${ticker}`,
-          label: ticker,
-          bucket: 'brokerage',
-          weight: perTicker,
-        });
-      }
-    } else {
+  if (brokerageMix.hasBrokerageAccount) {
+    for (const ticker of brokerageMix.tickerOrder) {
       entries.push({
-        key: 'brokerage',
-        label: 'Brokerage',
+        kind: 'brokerageTicker',
+        key: `brokerage:${ticker}`,
+        label: ticker,
         bucket: 'brokerage',
-        weight: balances.brokerage,
+        ticker,
+        weight: brokerageMix.tickerBalances.get(ticker) ?? 0,
+      });
+    }
+    if (
+      brokerageMix.untickeredBalance > 0 ||
+      (brokerageMix.hasBrokerageAccount && brokerageMix.tickerOrder.length === 0)
+    ) {
+      entries.push({
+        kind: 'brokerageUntickered',
+        key: 'brokerage',
+        label:
+          brokerageMix.tickerOrder.length > 0 ? 'Brokerage (Untickered)' : 'Brokerage',
+        bucket: 'brokerage',
+        weight: brokerageMix.untickeredBalance,
       });
     }
   }
   if (present.fixedDeposit) {
     entries.push({
+      kind: 'fixedDeposit',
       key: 'fixedDeposit',
       label: 'Fixed Deposit',
       bucket: 'fixedDeposit',
@@ -88,6 +110,7 @@ export function buildAllocationEntries(snapshot: PortfolioSnapshot | null): Allo
   }
   if (present.cash) {
     entries.push({
+      kind: 'cash',
       key: 'cash',
       label: 'Cash',
       bucket: 'cash',
@@ -96,9 +119,11 @@ export function buildAllocationEntries(snapshot: PortfolioSnapshot | null): Allo
   }
   for (const [name, balance] of customBalances) {
     entries.push({
+      kind: 'custom',
       key: `custom:${name}`,
       label: customAccountLabel(name),
       bucket: 'custom',
+      accountName: name,
       weight: balance,
     });
   }
@@ -168,19 +193,37 @@ export function toMonthlyContributions(
     custom: 0,
   };
   const customMonthlyContributions: Record<string, number> = {};
+  const brokerageMonthlyContributions: Record<string, number> = {};
   for (const entry of entries) {
     const percent = percents[entry.key] ?? 0;
     const amount = monthlyContribution * (percent / 100);
-    if (entry.bucket === 'custom') {
-      const name = entry.key.startsWith('custom:') ? entry.key.slice('custom:'.length) : entry.label;
-      contributions.custom += amount;
-      customMonthlyContributions[name] = (customMonthlyContributions[name] ?? 0) + amount;
-    } else {
-      contributions[entry.bucket] += amount;
+    switch (entry.kind) {
+      case 'custom':
+        contributions.custom += amount;
+        customMonthlyContributions[entry.accountName] =
+          (customMonthlyContributions[entry.accountName] ?? 0) + amount;
+        break;
+      case 'brokerageTicker':
+        contributions.brokerage += amount;
+        brokerageMonthlyContributions[entry.ticker] =
+          (brokerageMonthlyContributions[entry.ticker] ?? 0) + amount;
+        break;
+      case 'brokerageUntickered':
+        contributions.brokerage += amount;
+        break;
+      case 'fixedDeposit':
+        contributions.fixedDeposit += amount;
+        break;
+      case 'cash':
+        contributions.cash += amount;
+        break;
     }
   }
   if (Object.keys(customMonthlyContributions).length > 0) {
     contributions.customMonthlyContributions = customMonthlyContributions;
+  }
+  if (Object.keys(brokerageMonthlyContributions).length > 0) {
+    contributions.brokerageMonthlyContributions = brokerageMonthlyContributions;
   }
   return contributions;
 }

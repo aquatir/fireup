@@ -45,6 +45,20 @@ class StockReturnCalculationServiceTest {
     }
 
     @Test
+    fun `calculates cagr above one hundred percent`() {
+        val cagr = service.calculateCagr(
+            startDate = LocalDate.parse("2025-01-10"),
+            startPrice = BigDecimal("100"),
+            endDate = LocalDate.parse("2026-01-10"),
+            endPrice = BigDecimal("250"),
+        )
+
+        assertThat(cagr).isNotNull()
+        assertThat(cagr!!).isGreaterThan(BigDecimal.ONE)
+        assertThat(cagr).isEqualByComparingTo("1.501569")
+    }
+
+    @Test
     fun `cagr is null for empty period or non-positive prices`() {
         assertThat(service.calculateCagr(firstDate, BigDecimal("100"), firstDate, BigDecimal("110"))).isNull()
         assertThat(service.calculateCagr(firstDate, BigDecimal("0"), firstDate.plusDays(10), BigDecimal("110"))).isNull()

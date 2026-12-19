@@ -29,13 +29,21 @@ class StockPriceSyncService(
             activeTickers.map { it.ticker },
         )
 
-        for ([index, tracked] in activeTickers.withIndex()) {
+        val forceFullRecalcTickers = mutableSetOf<String>()
+        val completedTickers = mutableListOf<String>()
+        var interrupted = false
+
+        for ((index, tracked) in activeTickers.withIndex()) {
             try {
-                syncTicker(tracked.ticker, tracked.historyBackfilledAt, latestAvailableDate)
+                if (syncTicker(tracked.ticker, tracked.historyBackfilledAt, latestAvailableDate)) {
+                    forceFullRecalcTickers.add(tracked.ticker)
+                }
+                completedTickers.add(tracked.ticker)
             } catch (e: InterruptedException) {
                 Thread.currentThread().interrupt()
+                interrupted = true
                 logger.info("Stock price sync interrupted while syncing {}", tracked.ticker)
-                return
+                break
             } catch (e: Exception) {
                 logger.error("Failed to sync ticker {}: {}", tracked.ticker, e.message, e)
             }
@@ -44,14 +52,29 @@ class StockPriceSyncService(
                     Thread.sleep(delayBetweenTickersMs)
                 } catch (e: InterruptedException) {
                     Thread.currentThread().interrupt()
+                    interrupted = true
                     logger.info("Stock price sync interrupted during delay")
-                    return
+                    break
                 }
+            }
+        }
+
+        val wasInterrupted = Thread.interrupted() || interrupted
+        try {
+            recalculateReturnsForTickers(completedTickers, forceFullRecalcTickers)
+        } finally {
+            if (wasInterrupted) {
+                Thread.currentThread().interrupt()
             }
         }
     }
 
-    private fun syncTicker(ticker: String, historyBackfilledAt: java.time.Instant?, latestAvailableDate: LocalDate) {
+    /**
+     * Syncs prices for one ticker.
+     *
+     * @return true when an all-time backfill was saved and returns must be fully recalculated.
+     */
+    private fun syncTicker(ticker: String, historyBackfilledAt: java.time.Instant?, latestAvailableDate: LocalDate): Boolean {
         val from: LocalDate?
         if (historyBackfilledAt == null) {
             from = null
@@ -63,8 +86,7 @@ class StockPriceSyncService(
                     ticker,
                     latestDate,
                 )
-                recalculateReturns(ticker, force = false)
-                return
+                return false
             }
             from = latestDate?.plusDays(1)
         }
@@ -77,14 +99,13 @@ class StockPriceSyncService(
                 from,
                 latestAvailableDate,
             )
-            recalculateReturns(ticker, force = false)
-            return
+            return false
         }
 
         val prices = stockPriceProvider.fetchDailyPrices(ticker, from, latestAvailableDate)
         if (prices.isEmpty()) {
             logger.warn("No price data returned for ticker {} ({}..{})", ticker, from, latestAvailableDate)
-            return
+            return false
         }
 
         stockPriceRepository.upsertPrices(prices)
@@ -99,7 +120,17 @@ class StockPriceSyncService(
             prices.last().priceDate,
             prices.last().provider.value,
         )
-        recalculateReturns(ticker, force = isBackfill)
+        return isBackfill
+    }
+
+    private fun recalculateReturnsForTickers(tickers: List<String>, forceTickers: Set<String>) {
+        for (ticker in tickers) {
+            if (Thread.currentThread().isInterrupted) {
+                logger.info("Stock return recalculation interrupted")
+                return
+            }
+            recalculateReturns(ticker, force = ticker in forceTickers)
+        }
     }
 
     private fun recalculateReturns(ticker: String, force: Boolean) {

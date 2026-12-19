@@ -192,6 +192,39 @@ class ReturnApiIntegrationTest : IntegrationTestBase() {
             .isEqualByComparingTo(expectedCagr(start, end, "100", "110"))
     }
 
+    @Test
+    fun `cagr above one hundred percent is stored and served`() {
+        val start = LocalDate.parse("2025-01-10")
+        val end = LocalDate.parse("2026-01-10")
+        val priceRepository = StockPriceRepository(app.database.jdbi)
+        val returnRepository = StockReturnRepository(app.database.jdbi)
+        priceRepository.seedTickers(listOf("HIGH"))
+        priceRepository.upsertPrices(
+            listOf(
+                DailyPricePoint("HIGH", start, BigDecimal("100.000000"), Currency.USD, PriceProvider.YAHOO),
+                DailyPricePoint("HIGH", end, BigDecimal("250.000000"), Currency.USD, PriceProvider.YAHOO),
+            ),
+        )
+
+        val written = StockReturnCalculationService(priceRepository, returnRepository).recalculateTicker("HIGH")
+
+        assertThat(written).isEqualTo(2)
+        val latest = returnRepository.findLatestReturn("HIGH")
+        assertThat(latest).isNotNull()
+        val latestPoint = latest!!
+        assertThat(latestPoint.priceDate).isEqualTo(end)
+        assertThat(latestPoint.returnFullTime)
+            .isGreaterThan(BigDecimal.ONE)
+            .isEqualByComparingTo(expectedCagr(start, end, "100", "250"))
+
+        val response = get("/api/returns/HIGH/latest")
+        assertThat(response.statusCode()).isEqualTo(200)
+        val json = mapper.readTree(response.body())
+        assertThat(BigDecimal(json.get("returnFullTime").asText()))
+            .isGreaterThan(BigDecimal.ONE)
+            .isEqualByComparingTo(expectedCagr(start, end, "100", "250"))
+    }
+
     private data class StoredReturnRow(
         val priceDate: LocalDate,
         val returnFullTime: BigDecimal?,

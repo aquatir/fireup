@@ -390,6 +390,231 @@ describe('projectNetWorth', () => {
     expect(projected?.cash).toBe(0);
   });
 
+  it('projects each brokerage ticker at its expected return and sums them into brokerage', () => {
+    const tickerDocument = UserDocumentSchema.parse({
+      schemaVersion: 1,
+      currency: 'USD',
+      assumptions: document.assumptions,
+      snapshots: [
+        {
+          date: '2026-12-15',
+          accounts: [
+            {
+              type: 'Brokerage',
+              name: 'Brokerage',
+              balance: '20000.00',
+              holdings: [
+                { ticker: 'AAA', shares: '10' },
+                { ticker: 'BBB', shares: '10' },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+
+    const projection = projectNetWorth(tickerDocument, {
+      years: 1,
+      expectedReturns: { 'brokerage:AAA': 0.1, 'brokerage:BBB': 0.05 },
+    });
+
+    // 10,000 * 1.10 + 10,000 * 1.05 = 21,500
+    expect(projection.points[1]?.brokerage).toBe(21500);
+  });
+
+  it('routes explicit per-ticker monthly contributions to each ticker position', () => {
+    const tickerDocument = UserDocumentSchema.parse({
+      schemaVersion: 1,
+      currency: 'USD',
+      assumptions: document.assumptions,
+      snapshots: [
+        {
+          date: '2026-12-15',
+          accounts: [
+            {
+              type: 'Brokerage',
+              name: 'Brokerage',
+              balance: '20000.00',
+              holdings: [
+                { ticker: 'AAA', shares: '10' },
+                { ticker: 'BBB', shares: '10' },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+
+    const projectMonths = (
+      balance: number,
+      annualRate: number,
+      monthlyContribution: number,
+      months: number,
+    ): number => {
+      const monthlyRate = Math.pow(1 + annualRate, 1 / 12) - 1;
+      let result = balance;
+      for (let month = 0; month < months; month += 1) {
+        result = result * (1 + monthlyRate) + monthlyContribution;
+      }
+      return result;
+    };
+    const round2 = (value: number) => Math.round(value * 100) / 100;
+
+    const forward = projectNetWorth(tickerDocument, {
+      years: 1,
+      expectedReturns: { 'brokerage:AAA': 0.1, 'brokerage:BBB': 0.05 },
+      monthlyContributions: {
+        brokerage: 1200,
+        fixedDeposit: 0,
+        cash: 0,
+        custom: 0,
+        brokerageMonthlyContributions: { AAA: 1200, BBB: 0 },
+      },
+    });
+    expect(forward.points[1]?.brokerage).toBe(
+      round2(projectMonths(10000, 0.1, 1200, 12) + projectMonths(10000, 0.05, 0, 12)),
+    );
+
+    const reversed = projectNetWorth(tickerDocument, {
+      years: 1,
+      expectedReturns: { 'brokerage:AAA': 0.1, 'brokerage:BBB': 0.05 },
+      monthlyContributions: {
+        brokerage: 1200,
+        fixedDeposit: 0,
+        cash: 0,
+        custom: 0,
+        brokerageMonthlyContributions: { AAA: 0, BBB: 1200 },
+      },
+    });
+    expect(reversed.points[1]?.brokerage).toBe(
+      round2(projectMonths(10000, 0.1, 0, 12) + projectMonths(10000, 0.05, 1200, 12)),
+    );
+  });
+
+  it('routes residual explicit brokerage contributions to untickered brokerage balance', () => {
+    const mixedDocument = UserDocumentSchema.parse({
+      schemaVersion: 1,
+      currency: 'USD',
+      assumptions: document.assumptions,
+      snapshots: [
+        {
+          date: '2026-12-15',
+          accounts: [
+            {
+              type: 'Brokerage',
+              name: 'Vanguard Brokerage',
+              balance: '10000.00',
+              holdings: [{ ticker: 'VOO', shares: '10' }],
+            },
+            {
+              type: 'Brokerage',
+              name: 'Settlement Cash',
+              balance: '5000.00',
+              holdings: [],
+            },
+          ],
+        },
+      ],
+    });
+
+    const projection = projectNetWorth(mixedDocument, {
+      years: 1,
+      expectedReturns: { 'brokerage:VOO': 0.1, brokerage: 0.05 },
+      monthlyContributions: {
+        brokerage: 1500,
+        fixedDeposit: 0,
+        cash: 0,
+        custom: 0,
+        brokerageMonthlyContributions: { VOO: 1000 },
+      },
+    });
+
+    const projectMonths = (
+      balance: number,
+      annualRate: number,
+      monthlyContribution: number,
+      months: number,
+    ): number => {
+      const monthlyRate = Math.pow(1 + annualRate, 1 / 12) - 1;
+      let result = balance;
+      for (let month = 0; month < months; month += 1) {
+        result = result * (1 + monthlyRate) + monthlyContribution;
+      }
+      return result;
+    };
+    const expected = Math.round(
+      (projectMonths(10000, 0.1, 1000, 12) + projectMonths(5000, 0.05, 500, 12)) * 100,
+    ) / 100;
+
+    expect(projection.points[1]?.brokerage).toBe(expected);
+  });
+
+  it('overrides Custom account annualRate with an expected return setting', () => {
+    const customDocument = UserDocumentSchema.parse({
+      schemaVersion: 1,
+      currency: 'USD',
+      assumptions: document.assumptions,
+      snapshots: [
+        {
+          date: '2026-12-15',
+          accounts: [
+            {
+              type: 'Custom',
+              name: 'Private Equity',
+              balance: '10000.00',
+              annualRate: '0.09',
+            },
+          ],
+        },
+      ],
+    });
+
+    const projection = projectNetWorth(customDocument, {
+      years: 1,
+      expectedReturns: { 'custom:Private Equity': 0.12 },
+    });
+
+    expect(projection.points[1]?.custom).toBe(11200);
+  });
+
+  it('supports expected returns above 100 percent', () => {
+    const highGrowthDocument = UserDocumentSchema.parse({
+      schemaVersion: 1,
+      currency: 'USD',
+      assumptions: document.assumptions,
+      snapshots: [
+        {
+          date: '2026-12-15',
+          accounts: [
+            {
+              type: 'Brokerage',
+              name: 'Brokerage',
+              balance: '10000.00',
+              holdings: [{ ticker: 'AAA', shares: '10' }],
+            },
+          ],
+        },
+      ],
+    });
+
+    const projection = projectNetWorth(highGrowthDocument, {
+      years: 1,
+      expectedReturns: { 'brokerage:AAA': 1.5 },
+    });
+
+    // 10,000 * (1 + 1.5) = 25,000 after one year
+    expect(projection.points[1]?.brokerage).toBe(25000);
+  });
+
+  it('rejects expected returns outside the supported range', () => {
+    expect(() =>
+      projectNetWorth(document, { expectedReturns: { 'brokerage:VOO': -1.01 } }),
+    ).toThrow(RangeError);
+    expect(() =>
+      projectNetWorth(document, { expectedReturns: { 'brokerage:VOO': 100.01 } }),
+    ).toThrow(RangeError);
+  });
+
   it('rejects negative direct monthly contributions', () => {
     expect(() =>
       projectNetWorth(document, {

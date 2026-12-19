@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import type { StockPriceResponse } from '../api/pricesApi';
 import {
+  MAX_ANNUAL_RATE,
+  MIN_ANNUAL_RATE,
   PortfolioSnapshotSchema,
   type Account,
   type BrokerageAccount,
@@ -91,7 +93,10 @@ export function toSharesString(value: unknown): string {
 }
 
 export function percentToRateString(value: unknown): string {
-  const numeric = Math.min(100, Math.max(-100, numericValue(value)));
+  const numeric = Math.min(
+    MAX_ANNUAL_RATE * 100,
+    Math.max(MIN_ANNUAL_RATE * 100, numericValue(value)),
+  );
   return (numeric / 100).toFixed(6).replace(/\.?0+$/, '') || '0';
 }
 

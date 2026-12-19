@@ -135,6 +135,13 @@ export function useProjectionSettings(
     [monthlyContribution, effectiveAllocation.validPercents, activeAllocations],
   );
 
+  const pruneExpectedReturns = (
+    map: Record<string, ExpectedReturnSetting>,
+  ): Record<string, ExpectedReturnSetting> => {
+    const activeKeys = new Set(activeAllocations.map((entry) => entry.key));
+    return Object.fromEntries(Object.entries(map).filter(([key]) => activeKeys.has(key)));
+  };
+
   const persistProjectionSettings = (
     nextMonthlyContribution: number,
     nextFiTarget: number,
@@ -150,7 +157,7 @@ export function useProjectionSettings(
       monthlyContribution: toMoneyString(nextMonthlyContribution),
       fiTarget: toMoneyString(nextFiTarget),
       allocations,
-      expectedReturns: nextExpectedReturns,
+      expectedReturns: pruneExpectedReturns(nextExpectedReturns),
     };
     updateProjectionSettings(nextSettings);
   };
@@ -185,7 +192,7 @@ export function useProjectionSettings(
   };
 
   const handleExpectedReturnChange = (key: string, setting: ExpectedReturnSetting) => {
-    const next = { ...expectedReturns, [key]: setting };
+    const next = pruneExpectedReturns({ ...expectedReturns, [key]: setting });
     setExpectedReturns(next);
     persistProjectionSettings(
       monthlyContribution,

@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fetchLatestReturn, type LatestStockReturnResponse } from '../api/returnsApi';
 
 export interface TickerReturnsState {
   returnsByTicker: Record<string, LatestStockReturnResponse | null>;
-  loadingTickers: ReadonlySet<string>;
+  errorsByTicker: Record<string, string>;
+  resetErrors: () => void;
 }
 
 /**
@@ -25,10 +26,15 @@ export function useTickerReturns(tickers: string[]): TickerReturnsState {
   const [returnsByTicker, setReturnsByTicker] = useState<
     Record<string, LatestStockReturnResponse | null>
   >({});
-  const [loadingTickers, setLoadingTickers] = useState<ReadonlySet<string>>(
-    () => new Set<string>(),
-  );
+  const [errorsByTicker, setErrorsByTicker] = useState<Record<string, string>>({});
+  const [retryGeneration, setRetryGeneration] = useState(0);
   const inFlightRef = useRef<Map<string, symbol>>(new Map());
+
+  const resetErrors = useCallback(() => {
+    setErrorsByTicker({});
+    inFlightRef.current = new Map();
+    setRetryGeneration((generation) => generation + 1);
+  }, []);
 
   useEffect(() => {
     const uniqueTickers = normalizedTickersKey ? normalizedTickersKey.split(',') : [];
@@ -42,6 +48,7 @@ export function useTickerReturns(tickers: string[]): TickerReturnsState {
     for (const ticker of uniqueTickers) {
       if (
         Object.prototype.hasOwnProperty.call(returnsByTicker, ticker) ||
+        Object.prototype.hasOwnProperty.call(errorsByTicker, ticker) ||
         inFlightRef.current.has(ticker)
       ) {
         continue;
@@ -55,14 +62,6 @@ export function useTickerReturns(tickers: string[]): TickerReturnsState {
       return;
     }
 
-    setLoadingTickers((previous) => {
-      const next = new Set(previous);
-      for (const { ticker } of started) {
-        next.add(ticker);
-      }
-      return next;
-    });
-
     for (const { ticker, token } of started) {
       fetchLatestReturn(ticker, controller.signal)
         .then((result) => {
@@ -70,26 +69,27 @@ export function useTickerReturns(tickers: string[]): TickerReturnsState {
             return;
           }
           setReturnsByTicker((previous) => ({ ...previous, [ticker]: result }));
+          setErrorsByTicker((previous) => {
+            if (!Object.prototype.hasOwnProperty.call(previous, ticker)) {
+              return previous;
+            }
+            const next = { ...previous };
+            delete next[ticker];
+            return next;
+          });
         })
-        .catch(() => {
+        .catch((err: unknown) => {
           if (controller.signal.aborted) {
             return;
           }
-          setReturnsByTicker((previous) => ({ ...previous, [ticker]: null }));
+          setErrorsByTicker((previous) => ({
+            ...previous,
+            [ticker]: err instanceof Error ? err.message : 'Unable to load historical returns',
+          }));
         })
         .finally(() => {
           if (inFlightRef.current.get(ticker) === token) {
             inFlightRef.current.delete(ticker);
-          }
-          if (!controller.signal.aborted) {
-            setLoadingTickers((previous) => {
-              if (!previous.has(ticker)) {
-                return previous;
-              }
-              const next = new Set(previous);
-              next.delete(ticker);
-              return next;
-            });
           }
         });
     }
@@ -101,20 +101,11 @@ export function useTickerReturns(tickers: string[]): TickerReturnsState {
           inFlightRef.current.delete(ticker);
         }
       }
-      setLoadingTickers((previous) => {
-        let changed = false;
-        const next = new Set(previous);
-        for (const { ticker } of started) {
-          if (next.delete(ticker)) {
-            changed = true;
-          }
-        }
-        return changed ? next : previous;
-      });
     };
-    // returnsByTicker is intentionally omitted: cache updates must not abort sibling requests.
+    // returnsByTicker/errorsByTicker are intentionally omitted: cache updates must not abort
+    // still-running sibling requests.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [normalizedTickersKey]);
+  }, [normalizedTickersKey, retryGeneration]);
 
-  return { returnsByTicker, loadingTickers };
+  return { returnsByTicker, errorsByTicker, resetErrors };
 }

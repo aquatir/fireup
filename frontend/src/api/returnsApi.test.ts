@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fetchLatestReturn } from './returnsApi';
+import { LatestStockReturnResponseSchema, fetchLatestReturn } from './returnsApi';
 
 describe('returnsApi', () => {
   afterEach(() => {
@@ -59,6 +59,22 @@ describe('returnsApi', () => {
       return30y: null,
       return10y: 0.124224,
     });
+  });
+
+  it('rejects empty or whitespace-only return strings instead of coercing to 0', () => {
+    const base = {
+      ticker: 'VOO',
+      priceDate: '2026-12-11',
+      returnFullTime: 0.1,
+      return30y: 0.09,
+    };
+
+    expect(
+      LatestStockReturnResponseSchema.safeParse({ ...base, return10y: '' }).success,
+    ).toBe(false);
+    expect(
+      LatestStockReturnResponseSchema.safeParse({ ...base, return10y: '   ' }).success,
+    ).toBe(false);
   });
 
   it('returns null when no returns exist for a ticker', async () => {

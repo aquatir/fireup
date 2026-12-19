@@ -1,4 +1,5 @@
 import type { PortfolioSnapshot, ReturnAssumptions, UserDocument } from '../api/userDocumentSchema';
+import { computeBrokerageMix } from './brokerageMix';
 import { localTodayIsoDate } from '../utils/format';
 
 export interface ProjectionPoint {
@@ -356,37 +357,14 @@ export function projectNetWorth(
   const customNameOrder: string[] = [];
   const customPositionsByName = new Map<string, RatePosition[]>();
   const customBalanceByName = new Map<string, number>();
-  const brokerageTickerOrder: string[] = [];
-  const brokerageBalanceByTicker = new Map<string, number>();
-  let untickeredBrokerageBalance = 0;
+  const brokerageMix = computeBrokerageMix(latestSnapshot);
+  const brokerageTickerOrder = brokerageMix.tickerOrder;
+  const brokerageBalanceByTicker = brokerageMix.tickerBalances;
+  const untickeredBrokerageBalance = brokerageMix.untickeredBalance;
   for (const account of latestSnapshot.accounts) {
     switch (account.type) {
-      case 'Brokerage': {
-        const balance = Number(account.balance);
-        const tickers = Array.from(
-          new Set(
-            account.holdings
-              .map((holding) => holding.ticker.trim().toUpperCase())
-              .filter((ticker) => ticker.length > 0),
-          ),
-        );
-        if (tickers.length === 0) {
-          untickeredBrokerageBalance += balance;
-        } else {
-          const perTicker = balance / tickers.length;
-          for (const ticker of tickers) {
-            if (!brokerageBalanceByTicker.has(ticker)) {
-              brokerageBalanceByTicker.set(ticker, 0);
-              brokerageTickerOrder.push(ticker);
-            }
-            brokerageBalanceByTicker.set(
-              ticker,
-              (brokerageBalanceByTicker.get(ticker) ?? 0) + perTicker,
-            );
-          }
-        }
+      case 'Brokerage':
         break;
-      }
       case 'FixedDeposit':
         fixedDepositPositions.push({
           balance: Number(account.principal),
@@ -420,7 +398,6 @@ export function projectNetWorth(
     }
   }
 
-  brokerageTickerOrder.sort();
   const defaultBrokerageRate = Number(assumptions.brokerageAnnualReturn);
   const brokerageTickerStates = new Map<string, BucketProjectionState>();
   for (const ticker of brokerageTickerOrder) {
@@ -462,8 +439,12 @@ export function projectNetWorth(
     return fallbackBrokerageShare(brokerageBalanceByTicker.get(ticker) ?? 0);
   };
   const untickeredBrokerageContribution = (): number => {
-    if (explicitBrokerageContributions && brokerageTickerOrder.length > 0) {
-      return 0;
+    if (explicitBrokerageContributions) {
+      const explicitTotal = Object.values(explicitBrokerageContributions).reduce(
+        (sum, value) => sum + value,
+        0,
+      );
+      return Math.max(0, brokerageMonthlyContribution - explicitTotal);
     }
     return fallbackBrokerageShare(untickeredBrokerageBalance);
   };

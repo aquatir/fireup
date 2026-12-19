@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Alert, Stack, Tabs, Text, Title } from '@mantine/core';
+import { Alert, Button, Group, Stack, Tabs, Text, Title } from '@mantine/core';
 import type { PortfolioSnapshot } from '../api/userDocumentSchema';
 import { AccountsSnapshotCard } from '../components/AccountsSnapshotCard';
 import { AppLayout } from '../components/AppLayout';
@@ -8,11 +8,8 @@ import { NetWorthProjectionChart } from '../components/NetWorthProjectionChart';
 import { PortfolioMetricsGrid, type Metric } from '../components/PortfolioMetricsGrid';
 import { SnapshotEditorModal } from '../components/SnapshotEditorModal';
 import { accountRows, snapshotTotalValue } from '../domain/accountRows';
-import {
-  resolveCustomEntryReturn,
-  resolveTickerReturn,
-  type ExpectedReturnRowInfo,
-} from '../domain/expectedReturns';
+import type { AllocationEntry } from '../domain/allocation';
+import { resolveProjectionReturns } from '../domain/expectedReturns';
 import {
   DEFAULT_PROJECTION_YEARS,
   getLatestSnapshotOrNull,
@@ -61,100 +58,35 @@ export function HomePage() {
   const activeTickers = useMemo(
     () =>
       activeAllocations
-        .filter((entry) => entry.key.startsWith('brokerage:'))
-        .map((entry) => entry.key.slice('brokerage:'.length)),
+        .filter(
+          (entry): entry is Extract<AllocationEntry, { kind: 'brokerageTicker' }> =>
+            entry.kind === 'brokerageTicker',
+        )
+        .map((entry) => entry.ticker),
     [activeAllocations],
   );
-  const { returnsByTicker } = useTickerReturns(activeTickers);
+  const { returnsByTicker, errorsByTicker, resetErrors } = useTickerReturns(activeTickers);
+  const hasReturnErrors = Object.keys(errorsByTicker).length > 0;
 
-  const { returnInfoByKey, resolvedExpectedReturns } = useMemo(() => {
-    const returnInfoByKey: Record<string, ExpectedReturnRowInfo> = {};
-    const resolvedExpectedReturns: Record<string, number> = {};
-    const customRateTotals = new Map<
-      string,
-      { weightedRate: number; balance: number; firstRate: number }
-    >();
-    if (latestSnapshot) {
-      for (const account of latestSnapshot.accounts) {
-        if (account.type !== 'Custom') {
-          continue;
-        }
-        const name = account.name.trim() || 'Custom';
-        const balance = Number(account.balance);
-        const rate = Number(account.annualRate);
-        const existing = customRateTotals.get(name);
-        if (existing) {
-          existing.weightedRate += rate * balance;
-          existing.balance += balance;
-        } else {
-          customRateTotals.set(name, { weightedRate: rate * balance, balance, firstRate: rate });
-        }
-      }
-    }
-    const customAccountRates = new Map<string, number>();
-    for (const [name, totals] of customRateTotals) {
-      customAccountRates.set(
-        name,
-        totals.balance > 0 ? totals.weightedRate / totals.balance : totals.firstRate,
-      );
-    }
-
-    const fallbackBrokerageRate = Number(document.assumptions.brokerageAnnualReturn);
-    for (const entry of activeAllocations) {
-      const setting = expectedReturns[entry.key];
-      if (entry.key.startsWith('brokerage:')) {
-        const ticker = entry.key.slice('brokerage:'.length);
-        const resolved = resolveTickerReturn(
-          returnsByTicker[ticker],
-          setting,
-          fallbackBrokerageRate,
-        );
-        resolvedExpectedReturns[entry.key] = resolved.rate;
-        returnInfoByKey[entry.key] = {
-          ticker,
-          latestReturn: returnsByTicker[ticker],
-          mode: resolved.mode,
-          effectiveRate: resolved.rate,
-          warning: resolved.warning,
-          editableReturn: true,
-        };
-      } else if (entry.key === 'brokerage') {
-        const rate = resolveCustomEntryReturn(fallbackBrokerageRate, setting);
-        resolvedExpectedReturns[entry.key] = rate;
-        returnInfoByKey[entry.key] = {
-          mode: setting?.mode ?? 'custom',
-          effectiveRate: rate,
-          warning: null,
-          editableReturn: true,
-        };
-      } else if (entry.key.startsWith('custom:')) {
-        const name = entry.key.slice('custom:'.length);
-        const rate = resolveCustomEntryReturn(customAccountRates.get(name) ?? 0, setting);
-        resolvedExpectedReturns[entry.key] = rate;
-        returnInfoByKey[entry.key] = {
-          mode: setting?.mode ?? 'custom',
-          effectiveRate: rate,
-          warning: null,
-          editableReturn: true,
-        };
-      } else {
-        returnInfoByKey[entry.key] = {
-          mode: 'custom',
-          effectiveRate: 0,
-          warning: null,
-          editableReturn: false,
-        };
-      }
-    }
-
-    return { returnInfoByKey, resolvedExpectedReturns };
-  }, [
-    activeAllocations,
-    document.assumptions.brokerageAnnualReturn,
-    expectedReturns,
-    latestSnapshot,
-    returnsByTicker,
-  ]);
+  const { returnInfoByKey, resolvedExpectedReturns } = useMemo(
+    () =>
+      resolveProjectionReturns({
+        activeAllocations,
+        latestSnapshot,
+        expectedReturns,
+        returnsByTicker,
+        errorsByTicker,
+        fallbackBrokerageRate: Number(document.assumptions.brokerageAnnualReturn),
+      }),
+    [
+      activeAllocations,
+      document.assumptions.brokerageAnnualReturn,
+      errorsByTicker,
+      expectedReturns,
+      latestSnapshot,
+      returnsByTicker,
+    ],
+  );
 
   // Projections are computed locally in the browser.
   const projection = useMemo(
@@ -289,6 +221,19 @@ export function HomePage() {
             {projection && latestSnapshot ? (
               <Stack gap="lg">
                 <PortfolioMetricsGrid metrics={metrics} />
+                {hasReturnErrors && (
+                  <Alert color="yellow" variant="light" title="Historical returns unavailable">
+                    <Group justify="space-between" align="center" gap="sm">
+                      <Text size="sm">
+                        Some tickers could not load historical returns. Using default return
+                        assumptions.
+                      </Text>
+                      <Button size="xs" variant="light" color="yellow" onClick={resetErrors}>
+                        Retry
+                      </Button>
+                    </Group>
+                  </Alert>
+                )}
                 <NetWorthProjectionChart
                   projection={projection}
                   monthlyContribution={monthlyContribution}

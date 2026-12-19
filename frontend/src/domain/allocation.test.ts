@@ -53,7 +53,51 @@ describe('allocation helpers', () => {
     });
 
     expect(entries).toEqual([
-      { key: 'brokerage', label: 'Brokerage', bucket: 'brokerage', weight: 1000 },
+      {
+        kind: 'brokerageUntickered',
+        key: 'brokerage',
+        label: 'Brokerage',
+        bucket: 'brokerage',
+        weight: 1000,
+      },
+    ]);
+  });
+
+  it('emits a separate untickered brokerage entry when mixed with tickered accounts', () => {
+    const entries = buildAllocationEntries({
+      date: '2026-12-15',
+      accounts: [
+        {
+          type: 'Brokerage',
+          name: 'Vanguard Brokerage',
+          balance: '10000.00',
+          holdings: [{ ticker: 'VOO', shares: '10' }],
+        },
+        {
+          type: 'Brokerage',
+          name: 'Settlement Cash',
+          balance: '5000.00',
+          holdings: [],
+        },
+      ],
+    });
+
+    expect(entries).toEqual([
+      {
+        kind: 'brokerageTicker',
+        key: 'brokerage:VOO',
+        label: 'VOO',
+        bucket: 'brokerage',
+        ticker: 'VOO',
+        weight: 10000,
+      },
+      {
+        kind: 'brokerageUntickered',
+        key: 'brokerage',
+        label: 'Brokerage (Untickered)',
+        bucket: 'brokerage',
+        weight: 5000,
+      },
     ]);
   });
 
@@ -116,15 +160,19 @@ describe('allocation helpers', () => {
 
     expect(entries).toEqual([
       {
+        kind: 'custom',
         key: 'custom:Private Equity',
         label: 'Custom - Private Equity',
         bucket: 'custom',
+        accountName: 'Private Equity',
         weight: 20000,
       },
       {
+        kind: 'custom',
         key: 'custom:Real Estate',
         label: 'Custom - Real Estate',
         bucket: 'custom',
+        accountName: 'Real Estate',
         weight: 5000,
       },
     ]);

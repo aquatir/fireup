@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import type { LatestStockReturnResponse } from '../api/returnsApi';
+import { UserDocumentSchema, type PortfolioSnapshot } from '../api/userDocumentSchema';
+import { buildAllocationEntries } from './allocation';
 import {
+  WARNING_FETCH_ERROR_USING_DEFAULT,
   WARNING_NO_30Y_USING_10Y,
   WARNING_NO_HISTORY_USING_DEFAULT,
   WARNING_UNDER_10Y_USING_ALL_TIME,
-  percentToRateString,
+  WARNING_UNSUPPORTED_HISTORY_USING_DEFAULT,
   resolveCustomEntryReturn,
+  resolveProjectionReturns,
   resolveTickerReturn,
 } from './expectedReturns';
+import { projectNetWorth } from './projection';
 
 const latestReturn: LatestStockReturnResponse = {
   ticker: 'VOO',
@@ -80,6 +85,46 @@ describe('resolveTickerReturn', () => {
     });
   });
 
+  it('warns and falls back when a fetch error prevented loading historical returns', () => {
+    expect(resolveTickerReturn(undefined, undefined, 0.07, 'HTTP 500')).toEqual({
+      mode: '30y',
+      rate: 0.07,
+      resolvedFrom: 'fallback',
+      warning: WARNING_FETCH_ERROR_USING_DEFAULT,
+    });
+  });
+
+  it('falls back with a warning when the selected historical CAGR is out of range', () => {
+    expect(resolveTickerReturn({ ...latestReturn, return30y: 1.5 }, undefined, 0.07)).toEqual({
+      mode: '30y',
+      rate: 0.07,
+      resolvedFrom: 'fallback',
+      warning: WARNING_UNSUPPORTED_HISTORY_USING_DEFAULT,
+    });
+
+    expect(
+      resolveTickerReturn(
+        { ...latestReturn, return30y: null, return10y: null, returnFullTime: 3.0 },
+        undefined,
+        0.07,
+      ),
+    ).toEqual({
+      mode: '30y',
+      rate: 0.07,
+      resolvedFrom: 'fallback',
+      warning: WARNING_UNSUPPORTED_HISTORY_USING_DEFAULT,
+    });
+
+    expect(
+      resolveTickerReturn({ ...latestReturn, returnFullTime: -1.2 }, { mode: 'allTime' }, 0.07),
+    ).toEqual({
+      mode: 'allTime',
+      rate: 0.07,
+      resolvedFrom: 'fallback',
+      warning: WARNING_UNSUPPORTED_HISTORY_USING_DEFAULT,
+    });
+  });
+
   it('honors explicit 10y, allTime, and custom selections', () => {
     expect(resolveTickerReturn(latestReturn, { mode: '10y' }, 0.07).rate).toBe(0.08);
     expect(resolveTickerReturn(latestReturn, { mode: 'allTime' }, 0.07).rate).toBe(0.1);
@@ -101,10 +146,91 @@ describe('resolveCustomEntryReturn', () => {
   });
 });
 
-describe('percentToRateString', () => {
-  it('converts percentages to decimal rate strings and clamps them', () => {
-    expect(percentToRateString(7.5)).toBe('0.075');
-    expect(percentToRateString(150)).toBe('1');
-    expect(percentToRateString(-150)).toBe('-1');
+describe('resolveProjectionReturns', () => {
+  const customSnapshot: PortfolioSnapshot = {
+    date: '2026-12-15',
+    accounts: [
+      { type: 'Custom', name: 'PE', balance: '10000.00', annualRate: '0' },
+      { type: 'Custom', name: 'PE', balance: '10000.00', annualRate: '0.2' },
+    ],
+  };
+
+  it('does not override same-name Custom accounts unless an explicit override is saved', () => {
+    const resolution = resolveProjectionReturns({
+      activeAllocations: buildAllocationEntries(customSnapshot),
+      latestSnapshot: customSnapshot,
+      expectedReturns: {},
+      returnsByTicker: {},
+      fallbackBrokerageRate: 0.07,
+    });
+
+    expect(resolution.resolvedExpectedReturns['custom:PE']).toBeUndefined();
+    expect(resolution.returnInfoByKey['custom:PE']).toEqual({
+      kind: 'editable',
+      effectiveRate: 0.1,
+    });
+
+    const document = UserDocumentSchema.parse({
+      schemaVersion: 1,
+      currency: 'USD',
+      assumptions: {
+        brokerageAnnualReturn: '0.07',
+        fixedDepositAnnualReturn: '0.0475',
+        cashAnnualReturn: '0.01',
+      },
+      snapshots: [customSnapshot],
+    });
+    const projection = projectNetWorth(document, {
+      years: 2,
+      expectedReturns: resolution.resolvedExpectedReturns,
+    });
+
+    // 10,000 * 1.00^2 + 10,000 * 1.20^2 = 24,400
+    expect(projection.points.at(-1)?.custom).toBe(24400);
+  });
+
+  it('applies an explicit override to all same-name Custom accounts', () => {
+    const resolution = resolveProjectionReturns({
+      activeAllocations: buildAllocationEntries(customSnapshot),
+      latestSnapshot: customSnapshot,
+      expectedReturns: { 'custom:PE': { mode: 'custom', annualRate: '0.10' } },
+      returnsByTicker: {},
+      fallbackBrokerageRate: 0.07,
+    });
+
+    expect(resolution.resolvedExpectedReturns['custom:PE']).toBe(0.1);
+  });
+
+  it('marks fixed deposit and cash rows as readonly and resolves ticker fallbacks', () => {
+    const snapshot: PortfolioSnapshot = {
+      date: '2026-12-15',
+      accounts: [
+        {
+          type: 'Brokerage',
+          name: 'Brokerage',
+          balance: '10000.00',
+          holdings: [{ ticker: 'VOO', shares: '10' }],
+        },
+        { type: 'FixedDeposit', name: 'CD', principal: '5000.00', annualRate: '0.04' },
+        { type: 'Cash', name: 'Cash', balance: '1000.00' },
+      ],
+    };
+    const resolution = resolveProjectionReturns({
+      activeAllocations: buildAllocationEntries(snapshot),
+      latestSnapshot: snapshot,
+      expectedReturns: {},
+      returnsByTicker: {},
+      errorsByTicker: { VOO: 'HTTP 500' },
+      fallbackBrokerageRate: 0.07,
+    });
+
+    expect(resolution.returnInfoByKey['brokerage:VOO']).toMatchObject({
+      kind: 'ticker',
+      ticker: 'VOO',
+      effectiveRate: 0.07,
+      warning: WARNING_FETCH_ERROR_USING_DEFAULT,
+    });
+    expect(resolution.returnInfoByKey.fixedDeposit).toEqual({ kind: 'readonly' });
+    expect(resolution.returnInfoByKey.cash).toEqual({ kind: 'readonly' });
   });
 });

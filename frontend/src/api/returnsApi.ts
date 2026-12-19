@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { ISO_DATE_PATTERN } from './userDocumentSchema';
 
 const nullableReturn = z
-  .union([z.number(), z.string()])
+  .union([z.number(), z.string().trim().min(1)])
   .transform((value) => Number(value))
   .refine(Number.isFinite, 'Expected a finite number')
   .nullish();

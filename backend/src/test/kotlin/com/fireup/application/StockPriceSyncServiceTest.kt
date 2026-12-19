@@ -199,4 +199,33 @@ class StockPriceSyncServiceTest {
         verify(repository).upsertPrices(listOf(price))
         verify(repository).markHistoryBackfilled("VOO", clock.instant())
     }
+
+    @Test
+    fun `interrupted sync still recalculates returns for completed tickers`() {
+        val latestAvailableDate = LocalDate.parse("2026-12-16")
+        val spyPrice = price("SPY", latestAvailableDate)
+        val clock = clock("2026-12-17")
+        whenever(repository.findActiveTickers()).thenReturn(listOf(tracked("SPY"), tracked("VOO")))
+        whenever(provider.fetchDailyPrices("SPY", null, latestAvailableDate)).thenAnswer {
+            Thread.currentThread().interrupt()
+            listOf(spyPrice)
+        }
+        whenever(returnCalculationService.recalculateTicker("SPY", true)).thenReturn(1)
+
+        val syncService = StockPriceSyncService(
+            stockPriceRepository = repository,
+            stockPriceProvider = provider,
+            stockReturnCalculationService = returnCalculationService,
+            clock = clock,
+            delayBetweenTickersMs = 50L,
+        )
+
+        try {
+            syncService.syncAll()
+            verify(returnCalculationService).recalculateTicker("SPY", true)
+            verify(provider, never()).fetchDailyPrices("VOO", null, latestAvailableDate)
+        } finally {
+            Thread.interrupted()
+        }
+    }
 }

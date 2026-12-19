@@ -445,7 +445,22 @@ describe('projectNetWorth', () => {
       ],
     });
 
-    const projection = projectNetWorth(tickerDocument, {
+    const projectMonths = (
+      balance: number,
+      annualRate: number,
+      monthlyContribution: number,
+      months: number,
+    ): number => {
+      const monthlyRate = Math.pow(1 + annualRate, 1 / 12) - 1;
+      let result = balance;
+      for (let month = 0; month < months; month += 1) {
+        result = result * (1 + monthlyRate) + monthlyContribution;
+      }
+      return result;
+    };
+    const round2 = (value: number) => Math.round(value * 100) / 100;
+
+    const forward = projectNetWorth(tickerDocument, {
       years: 1,
       expectedReturns: { 'brokerage:AAA': 0.1, 'brokerage:BBB': 0.05 },
       monthlyContributions: {
@@ -456,9 +471,82 @@ describe('projectNetWorth', () => {
         brokerageMonthlyContributions: { AAA: 1200, BBB: 0 },
       },
     });
+    expect(forward.points[1]?.brokerage).toBe(
+      round2(projectMonths(10000, 0.1, 1200, 12) + projectMonths(10000, 0.05, 0, 12)),
+    );
 
-    // AAA: 10,000 at 10% + 1200/mo; BBB: 10,000 at 5% with no contributions.
-    expect(projection.points[1]?.brokerage ?? 0).toBeGreaterThan(21500);
+    const reversed = projectNetWorth(tickerDocument, {
+      years: 1,
+      expectedReturns: { 'brokerage:AAA': 0.1, 'brokerage:BBB': 0.05 },
+      monthlyContributions: {
+        brokerage: 1200,
+        fixedDeposit: 0,
+        cash: 0,
+        custom: 0,
+        brokerageMonthlyContributions: { AAA: 0, BBB: 1200 },
+      },
+    });
+    expect(reversed.points[1]?.brokerage).toBe(
+      round2(projectMonths(10000, 0.1, 0, 12) + projectMonths(10000, 0.05, 1200, 12)),
+    );
+  });
+
+  it('routes residual explicit brokerage contributions to untickered brokerage balance', () => {
+    const mixedDocument = UserDocumentSchema.parse({
+      schemaVersion: 1,
+      currency: 'USD',
+      assumptions: document.assumptions,
+      snapshots: [
+        {
+          date: '2026-12-15',
+          accounts: [
+            {
+              type: 'Brokerage',
+              name: 'Vanguard Brokerage',
+              balance: '10000.00',
+              holdings: [{ ticker: 'VOO', shares: '10' }],
+            },
+            {
+              type: 'Brokerage',
+              name: 'Settlement Cash',
+              balance: '5000.00',
+              holdings: [],
+            },
+          ],
+        },
+      ],
+    });
+
+    const projection = projectNetWorth(mixedDocument, {
+      years: 1,
+      expectedReturns: { 'brokerage:VOO': 0.1, brokerage: 0.05 },
+      monthlyContributions: {
+        brokerage: 1500,
+        fixedDeposit: 0,
+        cash: 0,
+        custom: 0,
+        brokerageMonthlyContributions: { VOO: 1000 },
+      },
+    });
+
+    const projectMonths = (
+      balance: number,
+      annualRate: number,
+      monthlyContribution: number,
+      months: number,
+    ): number => {
+      const monthlyRate = Math.pow(1 + annualRate, 1 / 12) - 1;
+      let result = balance;
+      for (let month = 0; month < months; month += 1) {
+        result = result * (1 + monthlyRate) + monthlyContribution;
+      }
+      return result;
+    };
+    const expected = Math.round(
+      (projectMonths(10000, 0.1, 1000, 12) + projectMonths(5000, 0.05, 500, 12)) * 100,
+    ) / 100;
+
+    expect(projection.points[1]?.brokerage).toBe(expected);
   });
 
   it('overrides Custom account annualRate with an expected return setting', () => {

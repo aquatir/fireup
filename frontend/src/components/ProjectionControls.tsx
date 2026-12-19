@@ -3,7 +3,7 @@ import { Badge, Button, Group, NumberInput, Paper, Stack, Text, Tooltip } from '
 import type { ExpectedReturnSetting, ReturnMode } from '../api/userDocumentSchema';
 import type { AllocationEntry } from '../domain/allocation';
 import type { ExpectedReturnRowInfo } from '../domain/expectedReturns';
-import { numericValue, percentToRateString } from '../domain/snapshotDraft';
+import { percentToRateString } from '../domain/snapshotDraft';
 
 interface NumericFieldProps {
   label: string;
@@ -18,6 +18,7 @@ interface NumericFieldProps {
   decimalScale?: number;
   width: number;
   allowNegative?: boolean;
+  syncKey?: string;
 }
 
 /**
@@ -37,32 +38,66 @@ function NumericField({
   decimalScale,
   width,
   allowNegative = false,
+  syncKey,
 }: NumericFieldProps) {
   const [draft, setDraft] = useState<number | string>(value);
   const lastEmittedRef = useRef(value);
+  const lastSyncKeyRef = useRef(syncKey);
 
   useEffect(() => {
-    // Sync only external changes; never fight the user's in-progress typing.
-    if (value !== lastEmittedRef.current) {
+    // Sync external changes or explicit sync-key changes; never fight in-progress typing.
+    if (value !== lastEmittedRef.current || syncKey !== lastSyncKeyRef.current) {
       setDraft(value);
       lastEmittedRef.current = value;
+      lastSyncKeyRef.current = syncKey;
     }
-  }, [value]);
+  }, [value, syncKey]);
 
   return (
     <NumberInput
       label={label}
       value={draft}
       onChange={(next) => {
+        if (
+          next === '' &&
+          typeof draft === 'string' &&
+          (draft.trim() === '-' || draft.trim() === '.' || draft.trim() === '-.')
+        ) {
+          setDraft(value);
+          lastEmittedRef.current = value;
+          return;
+        }
         setDraft(next);
-        const numeric = numericValue(next);
-        lastEmittedRef.current = numeric;
-        onChange(numeric);
+        if (next === '') {
+          lastEmittedRef.current = 0;
+          onChange(0);
+          return;
+        }
+        if (typeof next === 'string') {
+          const trimmed = next.trim();
+          if (trimmed === '-' || trimmed === '.' || trimmed === '-.') {
+            return;
+          }
+          const parsed = Number(trimmed);
+          if (!Number.isFinite(parsed)) {
+            return;
+          }
+          lastEmittedRef.current = parsed;
+          onChange(parsed);
+          return;
+        }
+        if (Number.isFinite(next)) {
+          lastEmittedRef.current = next;
+          onChange(next);
+        }
       }}
       onBlur={() => {
         if (draft === '') {
           setDraft(0);
           lastEmittedRef.current = 0;
+        } else if (typeof draft === 'string' && !Number.isFinite(Number(draft.trim()))) {
+          setDraft(value);
+          lastEmittedRef.current = value;
         }
       }}
       min={min}
@@ -158,6 +193,7 @@ export function ProjectionControls({
         <Stack gap="xs" mb="md">
           {activeAllocations.map((allocation) => {
             const info = returnInfoByKey[allocation.key];
+            const editableInfo = info && info.kind !== 'readonly' ? info : null;
             return (
               <Paper key={allocation.key} withBorder p="xs" radius="sm">
                 <Group justify="space-between" align="flex-end" wrap="wrap" gap="sm">
@@ -183,19 +219,19 @@ export function ProjectionControls({
                     />
                   </Group>
 
-                  {info?.editableReturn && (
+                  {editableInfo && (
                     <Group gap="sm" align="flex-end" wrap="wrap">
-                      {info.ticker && (
+                      {editableInfo.kind === 'ticker' && (
                         <Group gap={4} align="flex-end" pb={2}>
                           {TICKER_PRESETS.map((preset) => {
                             const presetRate = formatRatePercent(
-                              info.latestReturn?.[preset.returnKey],
+                              editableInfo.latestReturn?.[preset.returnKey],
                             );
                             return (
                               <Button
                                 key={preset.mode}
                                 size="xs"
-                                variant={info.mode === preset.mode ? 'filled' : 'default'}
+                                variant={editableInfo.mode === preset.mode ? 'filled' : 'default'}
                                 color="teal"
                                 onClick={() =>
                                   onExpectedReturnChange(allocation.key, { mode: preset.mode })
@@ -217,7 +253,12 @@ export function ProjectionControls({
                         step={0.5}
                         allowNegative
                         width={130}
-                        value={Number((info.effectiveRate * 100).toFixed(2))}
+                        syncKey={
+                          editableInfo.kind === 'ticker'
+                            ? `${editableInfo.ticker}:${editableInfo.mode}`
+                            : editableInfo.kind
+                        }
+                        value={Number((editableInfo.effectiveRate * 100).toFixed(2))}
                         onChange={(percent) =>
                           onExpectedReturnChange(allocation.key, {
                             mode: 'custom',
@@ -226,15 +267,15 @@ export function ProjectionControls({
                         }
                       />
 
-                      {info.warning && (
-                        <Tooltip label={info.warning} withArrow multiline w={280}>
+                      {editableInfo.kind === 'ticker' && editableInfo.warning && (
+                        <Tooltip label={editableInfo.warning} withArrow multiline w={280}>
                           <Badge
                             color="yellow"
                             variant="light"
                             size="sm"
                             mb={6}
                             style={{ cursor: 'help' }}
-                            aria-label={info.warning}
+                            aria-label={editableInfo.warning}
                           >
                             !
                           </Badge>

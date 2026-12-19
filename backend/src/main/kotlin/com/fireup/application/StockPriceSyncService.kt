@@ -30,15 +30,20 @@ class StockPriceSyncService(
         )
 
         val forceFullRecalcTickers = mutableSetOf<String>()
-        for ([index, tracked] in activeTickers.withIndex()) {
+        val completedTickers = mutableListOf<String>()
+        var interrupted = false
+
+        for ((index, tracked) in activeTickers.withIndex()) {
             try {
                 if (syncTicker(tracked.ticker, tracked.historyBackfilledAt, latestAvailableDate)) {
                     forceFullRecalcTickers.add(tracked.ticker)
                 }
+                completedTickers.add(tracked.ticker)
             } catch (e: InterruptedException) {
                 Thread.currentThread().interrupt()
+                interrupted = true
                 logger.info("Stock price sync interrupted while syncing {}", tracked.ticker)
-                return
+                break
             } catch (e: Exception) {
                 logger.error("Failed to sync ticker {}: {}", tracked.ticker, e.message, e)
             }
@@ -47,13 +52,21 @@ class StockPriceSyncService(
                     Thread.sleep(delayBetweenTickersMs)
                 } catch (e: InterruptedException) {
                     Thread.currentThread().interrupt()
+                    interrupted = true
                     logger.info("Stock price sync interrupted during delay")
-                    return
+                    break
                 }
             }
         }
 
-        recalculateReturnsForTickers(activeTickers.map { it.ticker }, forceFullRecalcTickers)
+        val wasInterrupted = Thread.interrupted() || interrupted
+        try {
+            recalculateReturnsForTickers(completedTickers, forceFullRecalcTickers)
+        } finally {
+            if (wasInterrupted) {
+                Thread.currentThread().interrupt()
+            }
+        }
     }
 
     /**

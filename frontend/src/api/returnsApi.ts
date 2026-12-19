@@ -2,17 +2,26 @@ import { z } from 'zod';
 import { ISO_DATE_PATTERN } from './userDocumentSchema';
 
 const nullableReturn = z
-  .union([z.number(), z.string(), z.null()])
-  .transform((value) => (value === null ? null : Number(value)))
-  .refine((value) => value === null || Number.isFinite(value), 'Expected a finite number or null');
+  .union([z.number(), z.string()])
+  .transform((value) => Number(value))
+  .refine(Number.isFinite, 'Expected a finite number')
+  .nullish();
 
-export const LatestStockReturnResponseSchema = z.object({
-  ticker: z.string().min(1),
-  priceDate: z.string().regex(ISO_DATE_PATTERN, 'Expected an ISO date string (YYYY-MM-DD)'),
-  returnFullTime: nullableReturn,
-  return30y: nullableReturn,
-  return10y: nullableReturn,
-});
+export const LatestStockReturnResponseSchema = z
+  .object({
+    ticker: z.string().min(1),
+    priceDate: z.string().regex(ISO_DATE_PATTERN, 'Expected an ISO date string (YYYY-MM-DD)'),
+    returnFullTime: nullableReturn,
+    return30y: nullableReturn,
+    return10y: nullableReturn,
+  })
+  .transform((value) => ({
+    ticker: value.ticker,
+    priceDate: value.priceDate,
+    returnFullTime: value.returnFullTime ?? null,
+    return30y: value.return30y ?? null,
+    return10y: value.return10y ?? null,
+  }));
 
 export type LatestStockReturnResponse = z.infer<typeof LatestStockReturnResponseSchema>;
 

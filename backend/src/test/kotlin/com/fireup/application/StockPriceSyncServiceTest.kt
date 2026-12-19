@@ -151,7 +151,7 @@ class StockPriceSyncServiceTest {
     }
 
     @Test
-    fun `empty provider response does not mark ticker as backfilled`() {
+    fun `empty provider response does not mark ticker as backfilled but still recalculates returns`() {
         val latestAvailableDate = LocalDate.parse("2026-12-16")
         whenever(repository.findActiveTickers()).thenReturn(listOf(tracked("VOO")))
         whenever(provider.fetchDailyPrices("VOO", null, latestAvailableDate)).thenReturn(emptyList())
@@ -160,7 +160,29 @@ class StockPriceSyncServiceTest {
 
         verify(repository, never()).upsertPrices(any())
         verify(repository, never()).markHistoryBackfilled("VOO", Instant.parse("2026-12-17T12:00:00Z"))
-        verifyNoInteractions(returnCalculationService)
+        verify(returnCalculationService).recalculateTicker("VOO", false)
+    }
+
+    @Test
+    fun `calculates returns for all tickers after all price updates finish`() {
+        val latestAvailableDate = LocalDate.parse("2026-12-16")
+        val vooPrice = price("VOO", latestAvailableDate)
+        val spyPrice = price("SPY", latestAvailableDate)
+        whenever(repository.findActiveTickers()).thenReturn(
+            listOf(tracked("SPY"), tracked("VOO")),
+        )
+        whenever(provider.fetchDailyPrices("SPY", null, latestAvailableDate)).thenReturn(listOf(spyPrice))
+        whenever(provider.fetchDailyPrices("VOO", null, latestAvailableDate)).thenReturn(listOf(vooPrice))
+
+        service(clock("2026-12-17")).syncAll(listOf("SPY", "VOO"))
+
+        val inOrder = org.mockito.Mockito.inOrder(provider, repository, returnCalculationService)
+        inOrder.verify(provider).fetchDailyPrices("SPY", null, latestAvailableDate)
+        inOrder.verify(repository).upsertPrices(listOf(spyPrice))
+        inOrder.verify(provider).fetchDailyPrices("VOO", null, latestAvailableDate)
+        inOrder.verify(repository).upsertPrices(listOf(vooPrice))
+        inOrder.verify(returnCalculationService).recalculateTicker("SPY", true)
+        inOrder.verify(returnCalculationService).recalculateTicker("VOO", true)
     }
 
     @Test

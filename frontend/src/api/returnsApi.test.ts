@@ -37,6 +37,30 @@ describe('returnsApi', () => {
     });
   });
 
+  it('treats omitted nullable return fields as null', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ticker: 'VOO',
+          priceDate: '2026-12-18',
+          returnFullTime: '0.123153',
+          return10y: '0.124224',
+        }),
+      }),
+    );
+
+    await expect(fetchLatestReturn('VOO')).resolves.toEqual({
+      ticker: 'VOO',
+      priceDate: '2026-12-18',
+      returnFullTime: 0.123153,
+      return30y: null,
+      return10y: 0.124224,
+    });
+  });
+
   it('returns null when no returns exist for a ticker', async () => {
     vi.stubGlobal(
       'fetch',

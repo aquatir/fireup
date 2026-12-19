@@ -8,10 +8,13 @@ import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.fireup.api.ApiRoutes
 import com.fireup.application.StockPriceQueryService
 import com.fireup.application.StockPriceSyncService
+import com.fireup.application.StockReturnCalculationService
+import com.fireup.application.StockReturnQueryService
 import com.fireup.application.UserDocumentService
 import com.fireup.config.AppConfig
 import com.fireup.persistence.Database
 import com.fireup.persistence.StockPriceRepository
+import com.fireup.persistence.StockReturnRepository
 import com.fireup.persistence.UserDocumentRepository
 import com.fireup.providers.FallbackStockPriceProvider
 import com.fireup.providers.StockPriceScheduler
@@ -63,14 +66,18 @@ class App private constructor(
                 val yahooProvider = YahooFinancePriceProvider(config.priceSync.yahooBaseUrl, httpClient, objectMapper)
                 val stooqProvider = StooqPriceProvider(config.priceSync.stooqBaseUrl, httpClient)
                 val priceProvider = FallbackStockPriceProvider(listOf(yahooProvider, stooqProvider))
+                val stockReturnRepository = StockReturnRepository(database.jdbi)
+                val stockReturnCalculationService = StockReturnCalculationService(stockPriceRepository, stockReturnRepository)
                 val stockPriceSyncService = StockPriceSyncService(
                     stockPriceRepository = stockPriceRepository,
                     stockPriceProvider = priceProvider,
                     clock = clock,
+                    stockReturnCalculationService = stockReturnCalculationService,
                 )
 
                 val stockPriceQueryService = StockPriceQueryService(stockPriceRepository)
-                val routes = ApiRoutes(userDocumentService, stockPriceQueryService)
+                val stockReturnQueryService = StockReturnQueryService(stockReturnRepository)
+                val routes = ApiRoutes(userDocumentService, stockPriceQueryService, stockReturnQueryService)
 
                 val startedJavalin = Javalin.create { javalinConfig ->
                     javalinConfig.concurrency.useVirtualThreads = true

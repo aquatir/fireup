@@ -10,6 +10,7 @@ import java.time.LocalDate
 class StockPriceSyncService(
     private val stockPriceRepository: StockPriceRepository,
     private val stockPriceProvider: StockPriceProvider,
+    private val stockReturnCalculationService: StockReturnCalculationService,
     private val clock: Clock = Clock.systemUTC(),
     private val delayBetweenTickersMs: Long = 250L,
 ) {
@@ -54,7 +55,7 @@ class StockPriceSyncService(
         val from: LocalDate
         val isBackfill: Boolean
         if (historyBackfilledAt == null) {
-            from = latestAvailableDate.minusYears(10)
+            from = ALL_TIME_START_DATE
             isBackfill = true
         } else {
             val latestDate = stockPriceRepository.findLatestPriceDate(ticker)
@@ -64,9 +65,10 @@ class StockPriceSyncService(
                     ticker,
                     latestDate,
                 )
+                recalculateReturns(ticker, force = false)
                 return
             }
-            from = latestDate?.plusDays(1) ?: latestAvailableDate.minusYears(10)
+            from = latestDate?.plusDays(1) ?: ALL_TIME_START_DATE
             isBackfill = latestDate == null
         }
 
@@ -77,6 +79,7 @@ class StockPriceSyncService(
                 from,
                 latestAvailableDate,
             )
+            recalculateReturns(ticker, force = false)
             return
         }
 
@@ -98,6 +101,17 @@ class StockPriceSyncService(
             prices.last().priceDate,
             prices.last().provider.value,
         )
+        recalculateReturns(ticker, force = isBackfill)
+    }
+
+    private fun recalculateReturns(ticker: String, force: Boolean) {
+        try {
+            stockReturnCalculationService.recalculateTicker(ticker, forceFullRecalculation = force)
+        } catch (e: InterruptedException) {
+            throw e
+        } catch (e: Exception) {
+            logger.error("Failed to recalculate returns for ticker {}: {}", ticker, e.message, e)
+        }
     }
 
     private fun hasWeekday(from: LocalDate, to: LocalDate): Boolean {
@@ -110,5 +124,10 @@ class StockPriceSyncService(
             cursor = cursor.plusDays(1)
         }
         return false
+    }
+
+    companion object {
+        /** Start of the requested history window; providers return data from the ticker's inception. */
+        val ALL_TIME_START_DATE: LocalDate = LocalDate.of(1970, 1, 1)
     }
 }

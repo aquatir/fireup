@@ -50,7 +50,7 @@ abstract class IntegrationTestBase {
     fun cleanState() {
         wireMock.resetAll()
         app.database.jdbi.useHandle<Exception> { handle ->
-            handle.execute("TRUNCATE TABLE user_documents, daily_stock_prices, tracked_tickers CASCADE")
+            handle.execute("TRUNCATE TABLE user_documents, daily_stock_returns, daily_stock_prices, tracked_tickers CASCADE")
         }
     }
 

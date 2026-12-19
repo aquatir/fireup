@@ -9,8 +9,7 @@ import java.time.LocalDate
 fun normalizeTicker(raw: String): String = raw.trim().uppercase()
 
 enum class PriceProvider(@get:JsonValue val value: String) {
-    YAHOO("yahoo"),
-    STOOQ("stooq");
+    YAHOO("yahoo");
 
     companion object {
         fun fromValue(value: String): PriceProvider =

@@ -10,7 +10,7 @@ export const TrackedTickersResponseSchema = z.object({
   tickers: z.array(TrackedTickerSchema),
 });
 
-export const PriceProviderSchema = z.enum(['yahoo', 'stooq']);
+export const PriceProviderSchema = z.literal('yahoo');
 export type PriceProvider = z.infer<typeof PriceProviderSchema>;
 
 export const StockPriceResponseSchema = z.object({

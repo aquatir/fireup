@@ -6,5 +6,5 @@ import java.time.LocalDate
 interface StockPriceProvider {
     val name: String
 
-    fun fetchDailyPrices(ticker: String, from: LocalDate, to: LocalDate): List<DailyPricePoint>
+    fun fetchDailyPrices(ticker: String, from: LocalDate?, to: LocalDate): List<DailyPricePoint>
 }

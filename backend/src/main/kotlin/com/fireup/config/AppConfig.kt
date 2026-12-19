@@ -7,7 +7,6 @@ data class PriceSyncConfig(
     val intervalHours: Long = 1L,
     val trackedTickers: List<String> = DEFAULT_TICKERS,
     val yahooBaseUrl: String = "https://query1.finance.yahoo.com",
-    val stooqBaseUrl: String = "https://stooq.com",
 ) {
     init {
         require(intervalHours > 0) { "priceSync.intervalHours must be positive, got $intervalHours" }
@@ -62,9 +61,6 @@ data class AppConfig(
                         .distinct(),
                     yahooBaseUrl = (env["YAHOO_BASE_URL"]
                         ?: props.getProperty("price.provider.yahoo.base-url", "https://query1.finance.yahoo.com"))
-                        .trimEnd('/'),
-                    stooqBaseUrl = (env["STOOQ_BASE_URL"]
-                        ?: props.getProperty("price.provider.stooq.base-url", "https://stooq.com"))
                         .trimEnd('/'),
                 ),
             )

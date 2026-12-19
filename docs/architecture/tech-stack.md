@@ -91,7 +91,7 @@ domain/
 application/    use-case orchestration (connects domain, persistence, and market data)
 api/            Javalin routes, request/response wiring, HTTP status mapping
 persistence/    Jdbi3 repositories, Flyway startup wiring, Postgres access
-providers/      PriceProvider adapters (Yahoo, Tiingo, CoinGecko, FRED) and daily scheduler
+providers/      PriceProvider adapter (Yahoo) and daily scheduler
 ```
 
 Rules:

@@ -54,7 +54,7 @@ class StockPriceSyncServiceTest {
     @Test
     fun `first sync backfills all-time history up to yesterday and marks ticker as backfilled`() {
         val latestAvailableDate = LocalDate.parse("2026-12-16")
-        val from = StockPriceSyncService.ALL_TIME_START_DATE
+        val from: LocalDate? = null
         val price = price("VOO", latestAvailableDate)
         val clock = clock("2026-12-17")
         whenever(repository.findActiveTickers()).thenReturn(listOf(tracked("VOO")))
@@ -79,7 +79,7 @@ class StockPriceSyncServiceTest {
         val price = price("QQQM", youngDate)
         val clock = clock("2026-12-17")
         whenever(repository.findActiveTickers()).thenReturn(listOf(tracked("QQQM")))
-        whenever(provider.fetchDailyPrices("QQQM", StockPriceSyncService.ALL_TIME_START_DATE, latestAvailableDate)).thenReturn(listOf(price))
+        whenever(provider.fetchDailyPrices("QQQM", null, latestAvailableDate)).thenReturn(listOf(price))
 
         service(clock).syncAll(listOf("QQQM"))
 
@@ -127,7 +127,7 @@ class StockPriceSyncServiceTest {
         val price = price("VOO", latestAvailableDate)
         whenever(repository.findActiveTickers()).thenReturn(listOf(tracked("VOO", Instant.parse("2026-01-01T12:00:00Z"))))
         whenever(repository.findLatestPriceDate("VOO")).thenReturn(null)
-        whenever(provider.fetchDailyPrices("VOO", StockPriceSyncService.ALL_TIME_START_DATE, latestAvailableDate)).thenReturn(listOf(price))
+        whenever(provider.fetchDailyPrices("VOO", null, latestAvailableDate)).thenReturn(listOf(price))
 
         service(clock("2026-12-17")).syncAll(listOf("VOO"))
 
@@ -154,7 +154,7 @@ class StockPriceSyncServiceTest {
     fun `empty provider response does not mark ticker as backfilled`() {
         val latestAvailableDate = LocalDate.parse("2026-12-16")
         whenever(repository.findActiveTickers()).thenReturn(listOf(tracked("VOO")))
-        whenever(provider.fetchDailyPrices("VOO", StockPriceSyncService.ALL_TIME_START_DATE, latestAvailableDate)).thenReturn(emptyList())
+        whenever(provider.fetchDailyPrices("VOO", null, latestAvailableDate)).thenReturn(emptyList())
 
         service(clock("2026-12-17")).syncAll(listOf("VOO"))
 
@@ -169,7 +169,7 @@ class StockPriceSyncServiceTest {
         val price = price("VOO", latestAvailableDate)
         val clock = clock("2026-12-17")
         whenever(repository.findActiveTickers()).thenReturn(listOf(tracked("VOO")))
-        whenever(provider.fetchDailyPrices("VOO", StockPriceSyncService.ALL_TIME_START_DATE, latestAvailableDate)).thenReturn(listOf(price))
+        whenever(provider.fetchDailyPrices("VOO", null, latestAvailableDate)).thenReturn(listOf(price))
         whenever(returnCalculationService.recalculateTicker("VOO", true)).thenThrow(RuntimeException("boom"))
 
         service(clock).syncAll(listOf("VOO"))

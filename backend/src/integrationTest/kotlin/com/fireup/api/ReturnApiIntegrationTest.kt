@@ -31,7 +31,6 @@ class ReturnApiIntegrationTest : IntegrationTestBase() {
         PriceSyncConfig(
             enabled = false,
             yahooBaseUrl = wireMock.baseUrl(),
-            stooqBaseUrl = wireMock.baseUrl(),
         )
 
     @BeforeEach
@@ -159,6 +158,38 @@ class ReturnApiIntegrationTest : IntegrationTestBase() {
         val latestResponse = get("/api/returns/VTI/latest")
         assertThat(latestResponse.statusCode()).isEqualTo(200)
         assertThat(mapper.readTree(latestResponse.body()).get("priceDate").asText()).isEqualTo(latestPriceDate.toString())
+    }
+
+    @Test
+    fun `large annualized return near inception is stored and served`() {
+        val start = LocalDate.parse("2026-01-05")
+        val end = start.plusDays(1)
+        val priceRepository = StockPriceRepository(app.database.jdbi)
+        val returnRepository = StockReturnRepository(app.database.jdbi)
+        priceRepository.seedTickers(listOf("FAST"))
+        priceRepository.upsertPrices(
+            listOf(
+                DailyPricePoint("FAST", start, BigDecimal("100.000000"), Currency.USD, PriceProvider.YAHOO),
+                DailyPricePoint("FAST", end, BigDecimal("110.000000"), Currency.USD, PriceProvider.YAHOO),
+            ),
+        )
+
+        val written = StockReturnCalculationService(priceRepository, returnRepository).recalculateTicker("FAST")
+
+        assertThat(written).isEqualTo(2)
+        val latest = returnRepository.findLatestReturn("FAST")
+        assertThat(latest).isNotNull()
+        val latestPoint = latest!!
+        assertThat(latestPoint.priceDate).isEqualTo(end)
+        assertThat(latestPoint.returnFullTime)
+            .isGreaterThan(BigDecimal("999999.999999"))
+            .isEqualByComparingTo(expectedCagr(start, end, "100", "110"))
+
+        val response = get("/api/returns/FAST/latest")
+        assertThat(response.statusCode()).isEqualTo(200)
+        val json = mapper.readTree(response.body())
+        assertThat(BigDecimal(json.get("returnFullTime").asText()))
+            .isEqualByComparingTo(expectedCagr(start, end, "100", "110"))
     }
 
     private data class StoredReturnRow(

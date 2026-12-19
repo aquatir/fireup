@@ -26,8 +26,8 @@ class YahooFinancePriceProvider(
 ) : StockPriceProvider {
     override val name: String = PriceProvider.YAHOO.value
 
-    override fun fetchDailyPrices(ticker: String, from: LocalDate, to: LocalDate): List<DailyPricePoint> {
-        val period1 = from.atStartOfDay(ZoneOffset.UTC).toEpochSecond()
+    override fun fetchDailyPrices(ticker: String, from: LocalDate?, to: LocalDate): List<DailyPricePoint> {
+        val period1 = from?.atStartOfDay(ZoneOffset.UTC)?.toEpochSecond() ?: ALL_TIME_PERIOD1
         val period2 = to.plusDays(1).atStartOfDay(ZoneOffset.UTC).toEpochSecond()
         val encodedTicker = URLEncoder.encode(ticker, StandardCharsets.UTF_8)
         val url = "$baseUrl/v8/finance/chart/$encodedTicker?period1=$period1&period2=$period2&interval=1d"
@@ -43,13 +43,17 @@ class YahooFinancePriceProvider(
         return parseResponse(response.body(), ticker, from, to)
     }
 
-    internal fun parseResponse(body: String, ticker: String, from: LocalDate, to: LocalDate): List<DailyPricePoint> {
+    internal fun parseResponse(body: String, ticker: String, from: LocalDate?, to: LocalDate): List<DailyPricePoint> {
         val root = objectMapper.readTree(body)
         val results = root.path("chart").path("result")
         if (!results.isArray || results.isEmpty) {
             return emptyList()
         }
         val result = results.get(0)
+        val granularity = result.path("meta").path("dataGranularity").asText("")
+        if (granularity.isNotEmpty() && granularity != "1d") {
+            throw IllegalStateException("Yahoo Finance returned granularity '$granularity' for $ticker, expected 1d")
+        }
         val rawCurrency = result.path("meta").path("currency").asText("").trim().uppercase().ifEmpty { "USD" }
         val currency = Currency.entries.firstOrNull { it.name == rawCurrency }
             ?: throw IllegalArgumentException("Unsupported currency '$rawCurrency' for ticker $ticker")
@@ -80,7 +84,7 @@ class YahooFinancePriceProvider(
             val date = Instant.ofEpochSecond(timestampNode.asLong())
                 .atZone(ZoneOffset.UTC)
                 .toLocalDate()
-            if (date !in from..to) {
+            if ((from != null && date.isBefore(from)) || date.isAfter(to)) {
                 continue
             }
             pricesByDate[date] = DailyPricePoint(
@@ -92,5 +96,10 @@ class YahooFinancePriceProvider(
             )
         }
         return pricesByDate.values.toList()
+    }
+
+    companion object {
+        /** Yahoo sentinel verified to return full daily history rather than range=max's coerced 3mo bars. */
+        private const val ALL_TIME_PERIOD1 = -9_999_999_999L
     }
 }

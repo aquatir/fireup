@@ -52,11 +52,9 @@ class StockPriceSyncService(
     }
 
     private fun syncTicker(ticker: String, historyBackfilledAt: java.time.Instant?, latestAvailableDate: LocalDate) {
-        val from: LocalDate
-        val isBackfill: Boolean
+        val from: LocalDate?
         if (historyBackfilledAt == null) {
-            from = ALL_TIME_START_DATE
-            isBackfill = true
+            from = null
         } else {
             val latestDate = stockPriceRepository.findLatestPriceDate(ticker)
             if (latestDate != null && !latestDate.isBefore(latestAvailableDate)) {
@@ -68,11 +66,11 @@ class StockPriceSyncService(
                 recalculateReturns(ticker, force = false)
                 return
             }
-            from = latestDate?.plusDays(1) ?: ALL_TIME_START_DATE
-            isBackfill = latestDate == null
+            from = latestDate?.plusDays(1)
         }
+        val isBackfill = from == null
 
-        if (!isBackfill && !hasWeekday(from, latestAvailableDate)) {
+        if (from != null && !hasWeekday(from, latestAvailableDate)) {
             logger.info(
                 "Skipped ticker {}: no trading days in {}..{}",
                 ticker,
@@ -124,10 +122,5 @@ class StockPriceSyncService(
             cursor = cursor.plusDays(1)
         }
         return false
-    }
-
-    companion object {
-        /** Start of the requested history window; providers return data from the ticker's inception. */
-        val ALL_TIME_START_DATE: LocalDate = LocalDate.of(1970, 1, 1)
     }
 }

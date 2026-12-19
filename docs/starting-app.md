@@ -47,4 +47,3 @@ Create an optional `.env` file in the project root to override the default confi
 | `PRICE_SYNC_INTERVAL_HOURS` | `1` | How often (in hours) the stock price sync job runs |
 | `TRACKED_TICKERS` | `SPY,VOO,VTI,VXUS,QQQ,QQQM,SCHD,SPMO` | Comma-separated list of stock/ETF tickers to track and backfill |
 | `YAHOO_BASE_URL` | `https://query1.finance.yahoo.com` | Base URL for the Yahoo Finance price provider |
-| `STOOQ_BASE_URL` | `https://stooq.com` | Base URL for the Stooq fallback price provider |

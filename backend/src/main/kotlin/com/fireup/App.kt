@@ -16,9 +16,7 @@ import com.fireup.persistence.Database
 import com.fireup.persistence.StockPriceRepository
 import com.fireup.persistence.StockReturnRepository
 import com.fireup.persistence.UserDocumentRepository
-import com.fireup.providers.FallbackStockPriceProvider
 import com.fireup.providers.StockPriceScheduler
-import com.fireup.providers.StooqPriceProvider
 import com.fireup.providers.YahooFinancePriceProvider
 import io.javalin.Javalin
 import io.javalin.json.JavalinJackson
@@ -64,13 +62,11 @@ class App private constructor(
                     .connectTimeout(Duration.ofSeconds(10))
                     .build()
                 val yahooProvider = YahooFinancePriceProvider(config.priceSync.yahooBaseUrl, httpClient, objectMapper)
-                val stooqProvider = StooqPriceProvider(config.priceSync.stooqBaseUrl, httpClient)
-                val priceProvider = FallbackStockPriceProvider(listOf(yahooProvider, stooqProvider))
                 val stockReturnRepository = StockReturnRepository(database.jdbi)
                 val stockReturnCalculationService = StockReturnCalculationService(stockPriceRepository, stockReturnRepository)
                 val stockPriceSyncService = StockPriceSyncService(
                     stockPriceRepository = stockPriceRepository,
-                    stockPriceProvider = priceProvider,
+                    stockPriceProvider = yahooProvider,
                     clock = clock,
                     stockReturnCalculationService = stockReturnCalculationService,
                 )
